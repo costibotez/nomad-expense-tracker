@@ -1,5 +1,5 @@
 import { routes } from "@/lib/routes";
-import { eq, isNull, sql, type SQL } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { Download, Plus, ReceiptText, Share2 } from "lucide-react";
 import Link from "next/link";
 import { CardCarousel, type CarouselItem } from "@/components/card-carousel";
@@ -42,12 +42,15 @@ const SHADES = ["var(--seg-1)", "var(--seg-2)", "var(--seg-3)", "var(--seg-4)", 
  * It shows aggregates only, never single expenses or notes.
  */
 export async function DashboardView({
+  userId,
   country,
   basePath,
   heading,
   intro,
   readOnly = false,
 }: {
+  /** Whose trip: the signed-in user, or the owner of a share link. */
+  userId: number;
   country: string;
   basePath: string;
   heading: string;
@@ -55,8 +58,12 @@ export async function DashboardView({
   readOnly?: boolean;
 }) {
   const [allLegs, byLeg] = await Promise.all([
-    getLegs(),
-    db.select({ legId: expenses.legId, total, count }).from(expenses).groupBy(expenses.legId),
+    getLegs(userId),
+    db
+      .select({ legId: expenses.legId, total, count })
+      .from(expenses)
+      .where(eq(expenses.userId, userId))
+      .groupBy(expenses.legId),
   ]);
 
   const today = serverToday();
@@ -67,8 +74,10 @@ export async function DashboardView({
   // An unknown country falls back to the whole trip.
   const scope =
     country === NO_LEG && noLegTotal > 0 ? NO_LEG : countryNames.includes(country) ? country : "";
-  const filter: SQL | undefined =
-    scope === NO_LEG ? isNull(expenses.legId) : scope ? eq(legs.country, scope) : undefined;
+  const filter: SQL | undefined = and(
+    eq(expenses.userId, userId),
+    scope === NO_LEG ? isNull(expenses.legId) : scope ? eq(legs.country, scope) : undefined,
+  );
 
   const [byCategory, byMonth] = await Promise.all([
     db

@@ -1,5 +1,5 @@
 import { routes } from "@/lib/routes";
-import { desc, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { Download, GripVertical, Link2, LogOut, Plus } from "lucide-react";
 import { createShareLink, logout, reorderLegs } from "@/app/actions";
 import { FamilyMark } from "@/components/family-mark";
@@ -10,21 +10,23 @@ import { columns, Hero, TripCard } from "@/components/ui";
 import { db } from "@/lib/db";
 import { expenses, shareLinks } from "@/lib/db/schema";
 import { daysBetween, formatEuro, formatShortDate } from "@/lib/format";
-import { DEMO_MODE } from "@/lib/demo";
 import { COUNTRY_OPTIONS, CURRENCY_OPTIONS, currencyName } from "@/lib/places";
 import { getLegs, serverToday } from "@/lib/queries";
+import { requireUser } from "@/lib/session";
 
 export default async function TripPage() {
+  const userId = await requireUser();
   const [legs, totals, links] = await Promise.all([
-    getLegs(),
+    getLegs(userId),
     db
       .select({
         legId: expenses.legId,
         total: sql<string>`coalesce(sum(${expenses.amountEur}), 0)`,
       })
       .from(expenses)
+      .where(eq(expenses.userId, userId))
       .groupBy(expenses.legId),
-    db.select().from(shareLinks).orderBy(desc(shareLinks.createdAt)),
+    db.select().from(shareLinks).where(eq(shareLinks.userId, userId)).orderBy(desc(shareLinks.createdAt)),
   ]);
   const spent = new Map(totals.map((t) => [t.legId, Number(t.total)]));
   const today = serverToday();
@@ -199,14 +201,12 @@ export default async function TripPage() {
             <Download size={18} aria-hidden />
             Export all expenses as a spreadsheet
           </a>
-          {!DEMO_MODE && (
-            <form action={logout}>
-              <button className="flex min-h-14 w-full items-center justify-center gap-2 rounded-full font-medium text-muted">
-                <LogOut size={18} aria-hidden />
-                Sign out
-              </button>
-            </form>
-          )}
+          <form action={logout}>
+            <button className="flex min-h-14 w-full items-center justify-center gap-2 rounded-full font-medium text-muted">
+              <LogOut size={18} aria-hidden />
+              Sign out
+            </button>
+          </form>
           <FamilyMark text="Part of NomadWealth" link className="min-h-11 justify-center text-muted" />
       </div>
       </div>

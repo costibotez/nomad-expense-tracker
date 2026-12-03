@@ -1,5 +1,5 @@
 import { routes } from "@/lib/routes";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { deleteExpense } from "@/app/actions";
@@ -9,14 +9,16 @@ import { HeroButton } from "@/components/ui";
 import { db } from "@/lib/db";
 import { expenses } from "@/lib/db/schema";
 import { getLegs, serverToday } from "@/lib/queries";
+import { requireUser } from "@/lib/session";
 
 export default async function EditExpensePage({ params }: PageProps<"/app/expenses/[id]">) {
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
 
+  const userId = await requireUser();
   const [[expense], legs] = await Promise.all([
-    db.select().from(expenses).where(eq(expenses.id, id)),
-    getLegs(),
+    db.select().from(expenses).where(and(eq(expenses.id, id), eq(expenses.userId, userId))),
+    getLegs(userId),
   ]);
   if (!expense) notFound();
 

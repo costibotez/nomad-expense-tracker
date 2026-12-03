@@ -6,9 +6,9 @@ import { finishSetup, loadSampleTrip, saveSetupName } from "@/app/actions";
 import { FamilyMark } from "@/components/family-mark";
 import { LegForm } from "@/components/leg-form";
 import { TripCard } from "@/components/ui";
-import { DEMO_MODE } from "@/lib/demo";
 import { COUNTRY_OPTIONS, CURRENCY_OPTIONS } from "@/lib/places";
 import { getLegs, getSettings, serverToday } from "@/lib/queries";
+import { requireUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Set up Nomad Expenses" };
 
@@ -21,8 +21,9 @@ const skipLink = "flex min-h-11 items-center justify-center text-sm text-hero-mu
 /** The first run walkthrough: your name, your first trip leg, then into the app. Every step can be skipped. */
 export default async function SetupPage({ searchParams }: PageProps<"/app/setup">) {
   const params = await searchParams;
-  const [settings, legs] = await Promise.all([getSettings(), getLegs()]);
-  if (DEMO_MODE || settings?.setupDoneAt) redirect(routes.app);
+  const userId = await requireUser();
+  const [settings, legs] = await Promise.all([getSettings(userId), getLegs(userId)]);
+  if (settings?.setupDoneAt) redirect(routes.app);
 
   const step: Step = STEPS.find((s) => s === params.step) ?? "name";
   const position = STEPS.indexOf(step);

@@ -1,5 +1,5 @@
 import { routes } from "@/lib/routes";
-import { and, desc, eq, isNull, type SQL } from "drizzle-orm";
+import { desc, eq, isNull, type SQL } from "drizzle-orm";
 import { Download } from "lucide-react";
 import { ExpenseFilters } from "@/components/expense-filters";
 import { ExpenseRow } from "@/components/expense-row";
@@ -10,6 +10,7 @@ import { expenses, legs } from "@/lib/db/schema";
 import { formatDay, formatEuro } from "@/lib/format";
 import { Roll } from "@/components/motion";
 import { expensesWithLeg, getLegs, NO_LEG } from "@/lib/queries";
+import { requireUser } from "@/lib/session";
 
 export default async function ExpensesPage({ searchParams }: PageProps<"/app/expenses">) {
   const params = await searchParams;
@@ -21,11 +22,10 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/app/exp
   if (country === NO_LEG) filters.push(isNull(expenses.legId));
   else if (country) filters.push(eq(legs.country, country));
 
+  const userId = await requireUser();
   const [rows, allLegs] = await Promise.all([
-    expensesWithLeg()
-      .where(and(...filters))
-      .orderBy(desc(expenses.date), desc(expenses.id)),
-    getLegs(),
+    expensesWithLeg(userId, ...filters).orderBy(desc(expenses.date), desc(expenses.id)),
+    getLegs(userId),
   ]);
   const countries = [...new Set(allLegs.map((l) => l.country))];
 

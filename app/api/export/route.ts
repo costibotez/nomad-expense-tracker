@@ -1,6 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { categoryOf } from "@/lib/constants";
 import { db } from "@/lib/db";
+import { requireUser } from "@/lib/session";
 import { expenses, legs } from "@/lib/db/schema";
 
 function cell(value: string | number) {
@@ -11,6 +12,7 @@ function cell(value: string | number) {
 }
 
 export async function GET() {
+  const userId = await requireUser();
   const rows = await db
     .select({
       date: expenses.date,
@@ -25,6 +27,7 @@ export async function GET() {
     })
     .from(expenses)
     .leftJoin(legs, eq(expenses.legId, legs.id))
+    .where(eq(expenses.userId, userId))
     .orderBy(asc(expenses.date), asc(expenses.id));
 
   const header = ["Date", "Country", "Cities", "Category", "Note", "Amount", "Currency", "Rate per euro", "Amount in euro"];
