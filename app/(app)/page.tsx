@@ -21,7 +21,7 @@ export default async function AddPage({ searchParams }: PageProps<"/">) {
   const repeated = params.repeated === "1";
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="stagger flex flex-col gap-6">
       {/* The key gives a clean form after each save. */}
       <ExpenseForm key={saved?.id ?? "new"} legs={legs} serverToday={serverToday()} title="Add expense" />
 

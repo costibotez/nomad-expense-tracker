@@ -41,7 +41,7 @@ export function HeroButton({
     <Link
       href={href}
       aria-label={label}
-      className="flex size-11 shrink-0 items-center justify-center rounded-full bg-hero-field text-hero-ink"
+      className="press-deep flex size-11 shrink-0 items-center justify-center rounded-full bg-hero-field text-hero-ink"
     >
       {children}
     </Link>
@@ -68,7 +68,7 @@ export function RoundAction({
       <span className="text-xs text-muted">{label}</span>
     </>
   );
-  const className = "flex flex-col items-center gap-2";
+  const className = "press-deep flex flex-col items-center gap-2";
   return download ? (
     <a href={href} className={className} download>
       {content}

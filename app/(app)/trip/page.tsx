@@ -41,7 +41,7 @@ export default async function TripPage() {
   const newLegDefaults = { startDate: addDays(lastEnd, 1), endDate: addDays(lastEnd, 7) };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="stagger flex flex-col gap-5">
       <Hero
         title="Trip"
         subtitle={`${legs.length} legs · ${countries} countries · ${tripDays} days`}

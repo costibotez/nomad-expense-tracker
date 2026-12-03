@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { expenses, legs } from "@/lib/db/schema";
 import { daysBetween, formatEuro, formatMonth, formatShortDate } from "@/lib/format";
 import { CategoryIcon } from "@/lib/icons";
+import { Roll } from "@/components/motion";
 import { currencyName } from "@/lib/places";
 import { getLegs, NO_LEG, serverToday } from "@/lib/queries";
 
@@ -191,7 +192,7 @@ export async function DashboardView({
   const pct = (value: number, of: number) => (of > 0 ? Math.round((value / of) * 100) : 0);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="stagger flex flex-col gap-5">
       <Hero
         title={heading}
         subtitle={intro}
@@ -237,12 +238,16 @@ export async function DashboardView({
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs text-muted">Spent so far</p>
-            <p className="tabular text-[32px] leading-tight font-semibold tracking-tight">{formatEuro(scopeTotal)}</p>
+            <p className="tabular text-[32px] leading-tight font-semibold tracking-tight">
+              <Roll value={formatEuro(scopeTotal)} />
+            </p>
           </div>
           {scopeElapsed > 0 && (
             <div className="text-right">
               <p className="text-xs text-muted">Per day</p>
-              <p className="tabular mt-1 font-semibold">{formatEuro(scopeTotal / scopeElapsed)}</p>
+              <p className="tabular mt-1 font-semibold">
+                <Roll value={formatEuro(scopeTotal / scopeElapsed)} />
+              </p>
             </div>
           )}
         </div>
@@ -255,7 +260,7 @@ export async function DashboardView({
             aria-valuemax={scopeDays}
             aria-valuenow={scopeElapsed}
           >
-            <div className="h-full rounded-full bg-brand" style={{ width: `${(scopeElapsed / scopeDays) * 100}%` }} />
+            <div className="bar-fill h-full rounded-full bg-brand" style={{ width: `${(scopeElapsed / scopeDays) * 100}%` }} />
           </div>
         )}
         <p className="tabular mt-2 text-xs text-muted">
@@ -272,11 +277,11 @@ export async function DashboardView({
         <>
           <Panel id="category-heading" title="By category">
             <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" aria-hidden>
-              {segments.map((s) => (
+              {segments.map((s, i) => (
                 <span
                   key={s.key}
-                  className="h-full rounded-full"
-                  style={{ flexGrow: s.value, flexBasis: 0, minWidth: 6, background: s.shade }}
+                  className="seg-grow h-full rounded-full"
+                  style={{ flexGrow: s.value, flexBasis: 0, minWidth: 6, background: s.shade, "--i": i } as React.CSSProperties}
                   title={`${s.label}: ${formatEuro(s.value)}`}
                 />
               ))}

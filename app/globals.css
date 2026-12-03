@@ -213,3 +213,233 @@ input:focus-visible {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
+
+/*
+ * Motion, shared with the NomadWealth cockpit. Native CSS only: linear()
+ * springs, @starting-style entries, scroll and view timelines. It adds no
+ * colour, so the monochrome palette and the orange rule above still hold.
+ */
+:root {
+  --spring: linear(
+    0, 0.006, 0.025 2.8%, 0.101 6.1%, 0.539 18.9%, 0.721 25.3%, 0.849 31.5%, 0.937 38.1%, 0.968 41.8%, 0.991 45.7%,
+    1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001
+  );
+  --spring-bouncy: linear(
+    0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161,
+    1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%,
+    1.003 76.9%, 1.004 83.8%, 1
+  );
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --press-rest: transform 150ms ease, translate 150ms ease, box-shadow 220ms ease, background-color 200ms ease,
+    border-color 200ms ease, color 200ms ease, opacity 200ms ease;
+}
+
+/* Press: sinks at once, springs back. `scale` never fights a transform. */
+button:not([data-no-press]),
+.press,
+.press-deep {
+  transition: scale 520ms var(--spring-bouncy), var(--press-rest);
+}
+button:not([data-no-press]):active:not(:disabled),
+.press:active {
+  scale: 0.955;
+  transition: scale 90ms ease-out, var(--press-rest);
+}
+.press-deep:active {
+  scale: 0.9;
+  transition: scale 90ms ease-out, var(--press-rest);
+}
+
+/* Screens: direct children cascade in. `backwards` fill leaves no transform
+   behind once done, so fixed descendants stay anchored to the viewport. */
+.stagger > * {
+  animation: rise 540ms var(--spring) backwards;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+.stagger > :nth-child(1) { --i: 0; }
+.stagger > :nth-child(2) { --i: 1; }
+.stagger > :nth-child(3) { --i: 2; }
+.stagger > :nth-child(4) { --i: 3; }
+.stagger > :nth-child(5) { --i: 4; }
+.stagger > :nth-child(6) { --i: 5; }
+.stagger > :nth-child(n + 7) { --i: 6; }
+/* The black panel is pinned to the top edge: it fades rather than rises. */
+.stagger > .hero {
+  animation: fade 320ms ease-out backwards;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+    scale: 0.985;
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+.pop-in {
+  animation: pop 520ms var(--spring-bouncy) backwards;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+
+/* Switching tab slides the screen in from the side of the tab you moved to. */
+.route-in {
+  animation:
+    fade 260ms ease-out backwards,
+    route 460ms var(--spring) backwards;
+}
+@keyframes route {
+  from {
+    translate: calc(var(--nav-dir, 0) * 26px) 0;
+  }
+}
+
+/* Long lists: cards ease up as they scroll into view. */
+@supports (animation-timeline: view()) {
+  .reveal {
+    animation: reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 70%;
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0.25;
+      scale: 0.955;
+      translate: 0 22px;
+    }
+  }
+
+  /* Trip cards shrink and dim as they slide away from the centre. */
+  .carousel-card {
+    animation: carousel-focus linear both;
+    animation-timeline: view(inline);
+  }
+  @keyframes carousel-focus {
+    0%,
+    100% {
+      scale: 0.9;
+    }
+    50% {
+      scale: 1;
+    }
+  }
+}
+
+/* Rolling digits: each one spins to its value on a spring. */
+.roll {
+  display: inline-flex;
+  line-height: 1;
+}
+.roll-digit {
+  display: inline-block;
+  height: 1lh;
+  overflow: clip;
+  overflow-clip-margin: 0.08em;
+}
+.roll-col {
+  display: flex;
+  flex-direction: column;
+  translate: 0 calc(var(--d) * -10%);
+  transition: translate 900ms var(--spring);
+  transition-delay: calc(var(--n, 0) * 35ms);
+  @starting-style {
+    translate: 0 0;
+  }
+}
+.roll-col > span {
+  height: 1lh;
+}
+
+/* Bars that draw themselves. */
+.bar-fill {
+  transition: width 900ms var(--spring) 200ms;
+  @starting-style {
+    width: 0% !important;
+  }
+}
+.bar-grow {
+  transform-origin: center bottom;
+  animation: bar-grow 760ms var(--spring) backwards;
+  animation-delay: calc(250ms + var(--i, 0) * 45ms);
+}
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+.seg-grow {
+  transform-origin: left center;
+  animation: seg-grow 700ms var(--spring) backwards;
+  animation-delay: calc(250ms + var(--i, 0) * 60ms);
+}
+@keyframes seg-grow {
+  from {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+}
+
+/* Navigation pill: a thumb that springs between tabs. */
+.tab-thumb {
+  transition:
+    translate 560ms var(--spring),
+    opacity 200ms ease;
+}
+.tab-icon {
+  transition: transform 500ms var(--spring-bouncy);
+}
+/* What scrolls under the pill blurs out gradually. */
+.dock-fade {
+  position: fixed;
+  inset: auto 0 0;
+  height: calc(env(safe-area-inset-bottom) + 110px);
+  z-index: 5;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--bg) 18%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(to top, #000 45%, transparent);
+  mask-image: linear-gradient(to top, #000 45%, transparent);
+}
+
+/* Loading: a sheen sweeps across the placeholders. */
+.skeleton {
+  background: linear-gradient(100deg, var(--surface) 30%, var(--field) 50%, var(--surface) 70%);
+  background-size: 300% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.skeleton-dark {
+  background: linear-gradient(100deg, var(--hero) 30%, #262626 50%, var(--hero) 70%);
+  background-size: 300% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+  }
+  .reveal,
+  .carousel-card {
+    animation: none !important;
+  }
+}

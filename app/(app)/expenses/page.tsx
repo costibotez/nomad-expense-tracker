@@ -7,6 +7,7 @@ import { Hero } from "@/components/ui";
 import { CATEGORIES, CATEGORY_IDS, categoryOf } from "@/lib/constants";
 import { expenses, legs } from "@/lib/db/schema";
 import { formatDay, formatEuro } from "@/lib/format";
+import { Roll } from "@/components/motion";
 import { expensesWithLeg, getLegs, NO_LEG } from "@/lib/queries";
 
 export default async function ExpensesPage({ searchParams }: PageProps<"/expenses">) {
@@ -41,7 +42,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
   const filtered = filters.length > 0;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="stagger flex flex-col gap-5">
       <Hero
         title="Expenses"
         action={
@@ -56,7 +57,9 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
         }
       >
         <p className="mt-6 text-xs text-hero-muted">{filtered ? "Matching these filters" : "All expenses"}</p>
-        <p className="tabular text-[40px] leading-tight font-semibold tracking-tight">{formatEuro(total)}</p>
+        <p className="tabular text-[40px] leading-tight font-semibold tracking-tight">
+          <Roll value={formatEuro(total)} />
+        </p>
         <p className="tabular text-sm text-hero-muted">
           {rows.length} {rows.length === 1 ? "expense" : "expenses"}
         </p>
@@ -81,7 +84,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
       )}
 
       {days.map((day) => (
-        <section key={day.date} aria-label={formatDay(day.date)}>
+        <section key={day.date} aria-label={formatDay(day.date)} className="reveal">
           <h2 className="tabular mb-2 flex justify-between px-1 text-sm font-medium text-muted">
             <span>{formatDay(day.date)}</span>
             <span>{formatEuro(day.total)}</span>
