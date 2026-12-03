@@ -3,7 +3,7 @@
 import { routes } from "@/lib/routes";
 import { randomBytes } from "node:crypto";
 import { and, asc, eq, gte, lte } from "drizzle-orm";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ACCOUNTS, isCorrectPassword, OWNER_ID, SESSION_COOKIE, sessionToken } from "@/lib/auth";
@@ -14,6 +14,7 @@ import { expenses, legs, purchases, settings, shareLinks, users } from "@/lib/db
 import { isIsoDate } from "@/lib/format";
 import { DUMMY_HASH, hashPassword, verifyPassword } from "@/lib/password";
 import { countryByCode, isCurrencyCode } from "@/lib/places";
+import { userTag } from "@/lib/queries";
 import { fetchRate } from "@/lib/rates";
 import sampleTrip from "@/lib/sample-trip.json";
 import { requireUser, startSession } from "@/lib/session";
@@ -148,11 +149,18 @@ export async function createAccount(_prev: FormState, formData: FormData): Promi
 
 class SignupError extends Error {}
 
+/** Expires the account's cached screens, so the next one shows the change. */
+function refresh(userId: number) {
+  updateTag(userTag(userId));
+  revalidatePath(routes.app, "layout");
+}
+
 /** Step one of the walkthrough. An empty name is fine. */
 export async function saveSetupName(formData: FormData) {
   const userId = await requireUser();
   const name = text(formData, "name").slice(0, 40);
   await db.insert(settings).values({ id: userId, name }).onConflictDoUpdate({ target: settings.id, set: { name } });
+  refresh(userId);
   redirect(`${routes.setup}?step=trip`);
 }
 
@@ -161,7 +169,7 @@ export async function loadSampleTrip() {
   const userId = await requireUser();
   const existing = await db.select({ id: legs.id }).from(legs).where(eq(legs.userId, userId)).limit(1);
   if (existing.length === 0) await db.insert(legs).values(sampleTrip.map((leg) => ({ ...leg, userId })));
-  revalidatePath(routes.app, "layout");
+  refresh(userId);
   redirect(`${routes.setup}?step=done`);
 }
 
@@ -173,7 +181,7 @@ export async function finishSetup() {
     .insert(settings)
     .values({ id: userId, setupDoneAt })
     .onConflictDoUpdate({ target: settings.id, set: { setupDoneAt } });
-  revalidatePath(routes.app, "layout");
+  refresh(userId);
   redirect(routes.app);
 }
 
@@ -254,7 +262,7 @@ export async function saveExpense(_prev: FormState, formData: FormData): Promise
     if (updated.length === 0) return { error: "This expense no longer exists." };
   }
 
-  revalidatePath(routes.app, "layout");
+  refresh(userId);
   redirect(id === null ? `${routes.app}?saved=${savedId}` : routes.expenses);
 }
 
@@ -303,7 +311,7 @@ export async function repeatExpense(formData: FormData) {
     })
     .returning({ id: expenses.id });
 
-  revalidatePath(routes.app, "layout");
+  refresh(userId);
   redirect(`${routes.app}?saved=${row.id}&repeated=1`);
 }
 
@@ -313,7 +321,7 @@ export async function deleteExpense(formData: FormData) {
   if (Number.isInteger(id)) {
     await db.delete(expenses).where(and(eq(expenses.id, id), eq(expenses.userId, userId)));
   }
-  revalidatePath(routes.app, "layout");
+  refresh(userId);
   // Undoing a repeat on the Add screen stays on the Add screen.
   if (text(formData, "back") === "add") redirect(routes.app);
   // A delete from the list keeps the filters that were in use.
@@ -360,7 +368,7 @@ export async function saveLeg(_prev: FormState, formData: FormData): Promise<For
   } else {
     await db.insert(legs).values({ ...leg.values, userId });
   }
-  revalidatePath(routes.app, "layout");
+  refresh(userId);
   // The walkthrough carries on to its last step.
   redirect(text(formData, "from") === "setup" ? `${routes.setup}?step=done` : routes.trip);
 }
@@ -409,7 +417,7 @@ export async function reorderLegs(ids: number[]) {
       }
     }
   });
-  revalidatePath(routes.app, "layout");
+  refresh(userId);
 }
 
 /** Expenses of a deleted leg stay, as "not tied to a leg". */
@@ -419,7 +427,7 @@ export async function deleteLeg(formData: FormData) {
   if (Number.isInteger(id)) {
     await db.delete(legs).where(and(eq(legs.id, id), eq(legs.userId, userId)));
   }
-  revalidatePath(routes.app, "layout");
+  refresh(userId);
   redirect(routes.trip);
 }
 
@@ -427,7 +435,7 @@ export async function createShareLink() {
   const userId = await requireUser();
   // 192 random bits, so a link cannot be guessed.
   await db.insert(shareLinks).values({ userId, token: randomBytes(24).toString("base64url") });
-  revalidatePath(routes.trip);
+  refresh(userId);
 }
 
 export async function revokeShareLink(formData: FormData) {
@@ -436,5 +444,5 @@ export async function revokeShareLink(formData: FormData) {
   if (Number.isInteger(id)) {
     await db.delete(shareLinks).where(and(eq(shareLinks.id, id), eq(shareLinks.userId, userId)));
   }
-  revalidatePath(routes.trip);
+  refresh(userId);
 }

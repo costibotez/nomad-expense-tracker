@@ -1,14 +1,11 @@
 import { routes } from "@/lib/routes";
-import { and, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { deleteExpense } from "@/app/actions";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ExpenseForm } from "@/components/expense-form";
 import { HeroButton } from "@/components/ui";
-import { db } from "@/lib/db";
-import { expenses } from "@/lib/db/schema";
-import { getLegs, serverToday } from "@/lib/queries";
+import { getExpense, getLegs, serverToday } from "@/lib/queries";
 import { requireUser } from "@/lib/session";
 
 export default async function EditExpensePage({ params }: PageProps<"/app/expenses/[id]">) {
@@ -16,10 +13,7 @@ export default async function EditExpensePage({ params }: PageProps<"/app/expens
   if (!Number.isInteger(id)) notFound();
 
   const userId = await requireUser();
-  const [[expense], legs] = await Promise.all([
-    db.select().from(expenses).where(and(eq(expenses.id, id), eq(expenses.userId, userId))),
-    getLegs(userId),
-  ]);
+  const [expense, legs] = await Promise.all([getExpense(userId, id), getLegs(userId)]);
   if (!expense) notFound();
 
   return (
@@ -27,7 +21,7 @@ export default async function EditExpensePage({ params }: PageProps<"/app/expens
       <ExpenseForm
         legs={legs}
         expense={expense}
-        serverToday={serverToday()}
+        serverToday={await serverToday()}
         title="Edit expense"
         headerAction={
           <HeroButton href={routes.expenses} label="Back to expenses">

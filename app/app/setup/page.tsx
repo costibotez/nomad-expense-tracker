@@ -31,7 +31,7 @@ export default async function SetupPage({ searchParams }: PageProps<"/app/setup"
 
   const addDays = (iso: string, n: number) =>
     new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-  const today = serverToday();
+  const today = await serverToday();
 
   return (
     <main className="min-h-dvh bg-hero text-hero-ink">

@@ -36,6 +36,7 @@ export function Sidebar() {
 
       <Link
         href={routes.app}
+        prefetch
         aria-current={adding ? "page" : undefined}
         className="press flex h-13 items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-[17px] font-semibold text-brand-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_10px_24px_-12px_var(--brand)]"
       >
@@ -56,6 +57,7 @@ export function Sidebar() {
               <li key={href} className="relative">
                 <Link
                   href={href}
+                  prefetch
                   aria-current={on ? "page" : undefined}
                   className={`press flex h-12 items-center gap-3 rounded-2xl px-3 text-[17px] font-semibold ${
                     on ? "text-ink" : "text-muted hover:text-ink"
