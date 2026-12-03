@@ -339,12 +339,12 @@ button:not([data-no-press]):active:not(:disabled),
 }
 .roll-digit {
   display: inline-block;
+  height: 1em;
   height: 1lh;
-  overflow: clip;
+  overflow: hidden;
 }
 .roll-col {
-  display: flex;
-  flex-direction: column;
+  display: block;
   translate: 0 calc(var(--d) * -10%);
   transition: translate 900ms var(--spring);
   transition-delay: calc(var(--n, 0) * 35ms);
@@ -352,7 +352,10 @@ button:not([data-no-press]):active:not(:disabled),
     translate: 0 0;
   }
 }
+/* Overrides the inline display: none that keeps a stylesheet-less column to one digit. */
 .roll-col > span {
+  display: block !important;
+  height: 1em;
   height: 1lh;
 }
 
