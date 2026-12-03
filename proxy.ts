@@ -1,16 +1,15 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { isValidSession, SESSION_COOKIE } from "@/lib/auth";
-import { DEMO_MODE } from "@/lib/demo";
+import { SESSION_COOKIE, sessionUserId } from "@/lib/auth";
 import { routes } from "@/lib/routes";
+
+/** Screens for people who are not signed in yet. */
+const PUBLIC = new Set<string>([routes.login, routes.signup]);
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  // The live demo has no password. Its server actions refuse every change.
-  // That also lets the demo guide's /api/demo-agent routes through; they 404
-  // on their own unless the guide is switched on (lib/demo.ts DEMO_AGENT).
-  const signedIn = DEMO_MODE || isValidSession(request.cookies.get(SESSION_COOKIE)?.value);
-  if (pathname === routes.login) {
+  const signedIn = sessionUserId(request.cookies.get(SESSION_COOKIE)?.value) !== null;
+  if (PUBLIC.has(pathname)) {
     return signedIn ? NextResponse.redirect(new URL(routes.app, request.url)) : NextResponse.next();
   }
   if (signedIn) return NextResponse.next();

@@ -8,7 +8,7 @@ export function ColumnChart({ items, label }: { items: ColumnItem[]; label: stri
   return (
     <div role="img" aria-label={label}>
       <ul className="flex h-40 items-stretch gap-1" aria-hidden>
-        {items.map((item) => (
+        {items.map((item, i) => (
           <li
             key={item.key}
             className="flex min-w-0 flex-1 flex-col items-center justify-end"
@@ -18,8 +18,8 @@ export function ColumnChart({ items, label }: { items: ColumnItem[]; label: stri
               {item.value > 0 ? formatCompact(item.value) : ""}
             </span>
             <span
-              className="w-full max-w-7 rounded-t-lg rounded-b-sm bg-accent"
-              style={{ height: max > 0 ? `${(item.value / max) * 80}%` : 0 }}
+              className="bar-grow w-full max-w-7 rounded-t-lg rounded-b-sm bg-accent"
+              style={{ height: max > 0 ? `${(item.value / max) * 80}%` : 0, "--i": i } as React.CSSProperties}
             />
           </li>
         ))}

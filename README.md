@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <a href="https://expenses.nomadwealth.app/app"><strong>Try the live demo</strong></a> ·
+  <a href="https://expenses.nomadwealth.app/app/signup"><strong>Use it hosted for €9, once</strong></a> ·
   <a href="https://www.nomadwealth.app/expenses">Product page</a>
 </p>
 
@@ -59,7 +59,10 @@
 
 Nomad Expenses is the travel spending app in the [NomadWealth](https://www.nomadwealth.app) family. NomadWealth is a self hosted cockpit for your whole net worth. Nomad Expenses is the small app you open ten times a day on the road. Both follow the same rule: the app runs on your own Vercel, the data lives in your own database and nobody else can see it.
 
-Nomad Expenses is free and needs no license key.
+Two ways to use it, the same way the [Macros](https://macrosapp.site) app does it:
+
+- **Hosted**, at [expenses.nomadwealth.app](https://expenses.nomadwealth.app): a one-time payment of €9 and nothing to set up. No subscription, every update included and 14 days to ask for your money back.
+- **Self-hosted**, for free: deploy it to your own Vercel and Neon with the button above. It needs no license key.
 
 ## Why Nomad Expenses exists
 
@@ -207,17 +210,17 @@ npm run dev
 - **Exchange rates** come from the fawazahmed0 currency data set, first through jsDelivr and then through Cloudflare Pages, with open.er-api.com as the last fallback. See `lib/rates.ts`.
 
 ```
-proxy.ts               Password gate for the tracker and data routes
+proxy.ts               Sign-in gate for the tracker and data routes
 app/
   page.tsx             Public landing page
   app/(shell)/         Add, Expenses, Overview and Trip screens
   share/[token]/       Public read-only totals behind a share link
-  app/login/           Sign-in page
+  app/login/           Sign-in page: email and password, or the one APP_PASSWORD
+  app/signup/          Paid signup: Stripe Payment Link, then choose a password
   app/setup/           First run walkthrough: your name and your first trip leg
   api/rate/            Rate lookup used by the expense form
   api/export/          Spreadsheet export
-  actions.ts           Server actions: sign in, expenses, legs and share links
-  api/demo-agent/      The live demo guide's chat and lead endpoints
+  actions.ts           Server actions: sign in, accounts, expenses, legs and share links
 components/            Card layout pieces, card carousel, expense form, overview, charts, navigation
 lib/
   routes.ts            Shared tracker routes
@@ -227,11 +230,13 @@ lib/
   format.ts            Money and date formatting
   sample-trip.json     The sample trip offered in the walkthrough
   brand.ts             Product names and the link to NomadWealth
-  demo.ts              The demo mode switch
-  demo-agent/          The live demo's AI guide: agent, qualification score, limits
+  auth.ts              Signed session cookies and the two modes
+  session.ts           requireUser(): the signed-in account, for every page and action
+  password.ts          scrypt password hashing
+  stripe.ts            Confirms a Checkout session with Stripe
+  billing.ts           The price and the buy link
 scripts/
   migrate.mjs          Migrations
-  demo-seed.mjs        Sample trip and expenses for the live demo
 drizzle/               Generated SQL migrations
 docs/                  Banner and screenshots for this page
 ```
@@ -243,34 +248,24 @@ Environment variables:
 | `DATABASE_URL` | Postgres connection string. The Neon integration on Vercel sets it |
 | `DATABASE_URL_UNPOOLED` | Optional direct connection, preferred for migrations when present |
 | `APP_PASSWORD` | The password you type to open the app. Changing it signs every device out |
-| `DEMO_MODE` | Leave this unset. `1` turns the deployment into a public demo, see below |
-| `NEXT_PUBLIC_DEMO_AGENT` | Live demo only. `1` (with `DEMO_MODE=1`) adds the AI demo guide, see below |
-| `AI_GATEWAY_API_KEY` | Live demo only, local development. Vercel AI Gateway key for the guide. On Vercel, OIDC is used instead |
-| `DEMO_AGENT_MODEL` | Optional. Gateway model id for the guide. Default `anthropic/claude-haiku-5.5` |
-| `DEMO_AGENT_LEAD_TO` | Optional. Where the guide emails new leads (email plus structured answers, never the chat) |
-| `DEMO_AGENT_FROM_EMAIL` | Optional. From address for those lead emails, on a domain verified in Resend |
-| `RESEND_API_KEY` | Optional. Resend key for the lead emails. Without all three lead settings, no email is sent |
+| `ACCOUNTS` | Leave unset for a personal copy. `1` turns on accounts with email and password, for the hosted service, see below |
+| `SESSION_SECRET` | Accounts only, required. A random string of at least 32 characters that signs sign-in cookies. Optional on a personal copy |
+| `STRIPE_SECRET_KEY` | Accounts only. A Stripe secret or restricted key that can read Checkout sessions |
+| `STRIPE_PAYMENT_LINK_URL` | Accounts only. The Payment Link people pay through |
+| `STRIPE_PAYMENT_LINK_ID` | Optional. The Payment Link id (`plink_...`). When set, only purchases through that link open an account |
+| `SIGNUP_CODE` | Optional. A code that opens an account without paying, for people you invite |
+| `PRICE_LABEL` | Optional. The price shown on the site. Default `€9` |
 
-### Demo mode
+### Selling hosted accounts
 
-The landing page already links to a small demo at `/demo` that runs in the browser with a handful of sample expenses. Demo mode is the bigger sibling: the real tracker under `/app`, opened for everyone on a separate deployment. The live demo at [expenses.nomadwealth.app/app](https://expenses.nomadwealth.app/app) is this same code with `DEMO_MODE=1`. In demo mode:
+The hosted service at expenses.nomadwealth.app runs with `ACCOUNTS=1`. It works like the Macros app:
 
-- There is **no password**. Anyone can open every screen under `/app`
-- The build fills an **empty** database with the sample trip and invented expenses. A database that already has data is left alone
-- **Nothing can be changed.** Every action that would add, edit or delete data is refused with a notice
-- Search engines may index the tracker as well as the landing page
+1. In Stripe, create a product with a **one-time** price (€9) and a **Payment Link** for it. Under "After payment", choose "Don't show confirmation page" and redirect to `https://your-domain/app/signup?checkout={CHECKOUT_SESSION_ID}`
+2. Set `ACCOUNTS=1`, `SESSION_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_PAYMENT_LINK_URL` and `STRIPE_PAYMENT_LINK_ID`, then redeploy
+3. A visitor taps **Create account**, pays on Stripe and comes back to the signup screen. The server asks Stripe whether that Checkout session is complete and paid, then lets them choose a password. Each purchase opens one account, and the checkout id is kept on the device until it has, so closing the tab after paying loses nothing
 
-### AI demo guide
+Every row in the database belongs to an account and every query is filtered by it. A personal copy keeps signing in with `APP_PASSWORD` as user 1, and the migration gives everything already in its database to that user, so an upgrade changes nothing for it.
 
-The live demo can also show an AI guide: a chat panel on the `/app` screens that answers questions about the app from this README's facts and the sample trip, opens the matching screen while it explains, asks one short question per reply to learn about the visitor's trip, and then offers a card to deploy a free copy, join the mailing list, or, for visitors who also hold investments or property, look at NomadWealth Pro. It needs both `DEMO_MODE=1` and `NEXT_PUBLIC_DEMO_AGENT=1`, so a personal install never shows it, never calls a model and never loads the bot check.
-
-- The model is Claude Haiku through Vercel AI Gateway (`lib/demo-agent/agent.ts`). The fit score comes from a plain, tested function (`lib/demo-agent/qualify.ts`), not from the model
-- Conversations are never stored. The lead email carries the visitor's email and structured answers only
-- `/api/demo-agent` has a per-IP limit, a 40-message and 1,000-character cap, a step and token cap, and Vercel BotID, which fails open. Set a spend limit on the gateway as the backstop
-- Voice uses the browser's own speech recognition and speech synthesis. The microphone is allowed on `/app` of the live demo only
-- Run `npm test` for the qualification and limit tests
-
-Never set `DEMO_MODE` on an install that holds your own data, because it removes the password. Use a separate project and a separate database for a demo. The sample trip is dated around the day it was added. To refresh it, empty the demo database and deploy again.
 
 Useful scripts:
 

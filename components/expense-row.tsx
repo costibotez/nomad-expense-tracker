@@ -21,7 +21,7 @@ export function ExpenseRow({ expense, detail }: { expense: RowExpense; detail?: 
   return (
     <Link
       href={`${routes.expenses}/${expense.id}`}
-      className="flex min-h-16 items-center gap-3 px-4 py-2.5"
+      className="press flex min-h-16 items-center gap-3 px-4 py-2.5"
       aria-label={`Edit ${category.label} ${formatEuro(Number(expense.amountEur))}`}
     >
       <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line text-ink">
