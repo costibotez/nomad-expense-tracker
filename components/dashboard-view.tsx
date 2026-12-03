@@ -4,7 +4,7 @@ import { Download, Plus, ReceiptText, Share2 } from "lucide-react";
 import Link from "next/link";
 import { CardCarousel, type CarouselItem } from "@/components/card-carousel";
 import { ColumnChart, type ColumnItem } from "@/components/charts";
-import { Hero, HeroButton, Panel, RoundAction } from "@/components/ui";
+import { columns, Hero, HeroButton, Panel, RoundAction } from "@/components/ui";
 import { CATEGORIES } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { expenses, legs } from "@/lib/db/schema";
@@ -193,175 +193,179 @@ export async function DashboardView({
   const pct = (value: number, of: number) => (of > 0 ? Math.round((value / of) * 100) : 0);
 
   return (
-    <div className="stagger flex flex-col gap-5">
-      <Hero
-        title={heading}
-        subtitle={intro}
-        action={
-          readOnly ? undefined : (
-            <HeroButton href={routes.app} label="Add expense">
-              <Plus size={20} aria-hidden />
-            </HeroButton>
-          )
-        }
-      >
-        <CardCarousel items={cards} activeKey={cards[activeIndex].key} />
-        <div className="mt-4 flex items-end justify-between gap-3">
-          <div className="min-w-0">
-            <p className="truncate font-semibold">{scopeTitle}</p>
-            <p className="truncate text-xs text-hero-muted">{scopeSubtitle}</p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1" aria-hidden>
-            {cards.map((c, i) => (
-              <span
-                key={c.key}
-                className={`h-1.5 rounded-full ${i === activeIndex ? "w-5 bg-hero-ink" : "w-1.5 bg-hero-muted/50"}`}
-              />
-            ))}
-          </div>
-        </div>
-      </Hero>
-
-      {!readOnly && (
-        <nav aria-label="Actions" className="grid grid-cols-4 gap-2 px-1">
-          <RoundAction href={routes.app} label="Add" icon={<Plus size={20} strokeWidth={1.75} aria-hidden />} />
-          <RoundAction
-            href={scope ? `${routes.expenses}?country=${encodeURIComponent(scope)}` : routes.expenses}
-            label="Expenses"
-            icon={<ReceiptText size={20} strokeWidth={1.75} aria-hidden />}
-          />
-          <RoundAction href={routes.export} label="Export" download icon={<Download size={20} strokeWidth={1.75} aria-hidden />} />
-          <RoundAction href={`${routes.trip}#share`} label="Share" icon={<Share2 size={20} strokeWidth={1.75} aria-hidden />} />
-        </nav>
-      )}
-
-      <section className="card p-5" aria-label={`Spent: ${scopeTitle}`}>
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs text-muted">Spent so far</p>
-            <p className="tabular text-[32px] leading-tight font-semibold tracking-tight">
-              <Roll value={formatEuro(scopeTotal)} />
-            </p>
-          </div>
-          {scopeElapsed > 0 && (
-            <div className="text-right">
-              <p className="text-xs text-muted">Per day</p>
-              <p className="tabular mt-1 font-semibold">
-                <Roll value={formatEuro(scopeTotal / scopeElapsed)} />
-              </p>
+    <div className={columns.page}>
+      <div className={columns.side}>
+        <Hero
+          title={heading}
+          subtitle={intro}
+          action={
+            readOnly ? undefined : (
+              <HeroButton href={routes.app} label="Add expense">
+                <Plus size={20} aria-hidden />
+              </HeroButton>
+            )
+          }
+        >
+          <CardCarousel items={cards} activeKey={cards[activeIndex].key} />
+          <div className="mt-4 flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate font-semibold">{scopeTitle}</p>
+              <p className="truncate text-xs text-hero-muted">{scopeSubtitle}</p>
             </div>
-          )}
-        </div>
-        {scopeDays > 0 && (
-          <div
-            className="mt-4 h-1.5 rounded-full bg-track"
-            role="progressbar"
-            aria-label="Days of this part of the trip"
-            aria-valuemin={0}
-            aria-valuemax={scopeDays}
-            aria-valuenow={scopeElapsed}
-          >
-            <div className="bar-fill h-full rounded-full bg-brand" style={{ width: `${(scopeElapsed / scopeDays) * 100}%` }} />
-          </div>
-        )}
-        <p className="tabular mt-2 text-xs text-muted">
-          {progressCaption}
-          {scopeDays > 0 && ` · ${plural(scopeCount, "expense")}`}
-        </p>
-      </section>
-
-      {scopeCount === 0 ? (
-        <p className="card px-5 py-8 text-center text-muted">
-          {readOnly ? "No expenses have been recorded here yet." : "No expenses here yet. Tap Add to log one."}
-        </p>
-      ) : (
-        <>
-          <Panel id="category-heading" title="By category">
-            <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" aria-hidden>
-              {segments.map((s, i) => (
+            <div className="flex shrink-0 items-center gap-1" aria-hidden>
+              {cards.map((c, i) => (
                 <span
-                  key={s.key}
-                  className="seg-grow h-full rounded-full"
-                  style={{ flexGrow: s.value, flexBasis: 0, minWidth: 6, background: s.shade, "--i": i } as React.CSSProperties}
-                  title={`${s.label}: ${formatEuro(s.value)}`}
+                  key={c.key}
+                  className={`h-1.5 rounded-full ${i === activeIndex ? "w-5 bg-hero-ink" : "w-1.5 bg-hero-muted/50"}`}
                 />
               ))}
             </div>
-            <ul className="mt-4 flex flex-col">
-              {categoryItems.map((c) => (
-                <li key={c.id} className="flex min-h-12 items-center gap-3">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-line text-ink">
-                    <CategoryIcon id={c.id} size={17} />
-                  </span>
-                  <span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-                    <span className="size-2 shrink-0 rounded-full" style={{ background: c.shade }} aria-hidden />
-                    <span className="truncate">{c.label}</span>
-                  </span>
-                  <span className="tabular text-sm font-semibold">{formatEuro(c.value)}</span>
-                  <span className="tabular w-9 text-right text-xs text-muted">{pct(c.value, scopeTotal)}%</span>
-                </li>
-              ))}
-            </ul>
-          </Panel>
+          </div>
+        </Hero>
 
-          {monthItems.length > 0 && (
-            <Panel id="month-heading" title="By month">
-              <ColumnChart
-                items={monthItems}
-                label={`Spending in euro by month. ${monthItems
-                  .map((m) => `${m.label} ${formatEuro(m.value)}`)
-                  .join(", ")}.`}
-              />
-            </Panel>
+        {!readOnly && (
+          <nav aria-label="Actions" className="grid grid-cols-4 gap-2 px-1">
+            <RoundAction href={routes.app} label="Add" icon={<Plus size={20} strokeWidth={1.75} aria-hidden />} />
+            <RoundAction
+              href={scope ? `${routes.expenses}?country=${encodeURIComponent(scope)}` : routes.expenses}
+              label="Expenses"
+              icon={<ReceiptText size={20} strokeWidth={1.75} aria-hidden />}
+            />
+            <RoundAction href={routes.export} label="Export" download icon={<Download size={20} strokeWidth={1.75} aria-hidden />} />
+            <RoundAction href={`${routes.trip}#share`} label="Share" icon={<Share2 size={20} strokeWidth={1.75} aria-hidden />} />
+          </nav>
+        )}
+
+        <section className="card p-5" aria-label={`Spent: ${scopeTitle}`}>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs text-muted">Spent so far</p>
+              <p className="tabular text-[32px] leading-tight font-semibold tracking-tight">
+                <Roll value={formatEuro(scopeTotal)} />
+              </p>
+            </div>
+            {scopeElapsed > 0 && (
+              <div className="text-right">
+                <p className="text-xs text-muted">Per day</p>
+                <p className="tabular mt-1 font-semibold">
+                  <Roll value={formatEuro(scopeTotal / scopeElapsed)} />
+                </p>
+              </div>
+            )}
+          </div>
+          {scopeDays > 0 && (
+            <div
+              className="mt-4 h-1.5 rounded-full bg-track"
+              role="progressbar"
+              aria-label="Days of this part of the trip"
+              aria-valuemin={0}
+              aria-valuemax={scopeDays}
+              aria-valuenow={scopeElapsed}
+            >
+              <div className="bar-fill h-full rounded-full bg-brand" style={{ width: `${(scopeElapsed / scopeDays) * 100}%` }} />
+            </div>
           )}
+          <p className="tabular mt-2 text-xs text-muted">
+            {progressCaption}
+            {scopeDays > 0 && ` · ${plural(scopeCount, "expense")}`}
+          </p>
+        </section>
+      </div>
 
-          {!scope && countryRows.length > 0 && (
-            <Panel id="country-heading" title="By country">
-              <ul className="-mx-2 flex flex-col">
-                {countryRows.map((c) => (
-                  <li key={c.key}>
-                    <Link
-                      href={hrefFor(c.key)}
-                      scroll={false}
-                      className="flex min-h-12 items-center gap-3 rounded-xl px-2"
-                    >
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-line text-lg" aria-hidden>
-                        {c.flag}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-sm">{c.label}</span>
-                      <span className="tabular text-sm font-semibold">{formatEuro(c.value)}</span>
-                      <span className="tabular w-9 text-right text-xs text-muted">{pct(c.value, grandTotal)}%</span>
-                    </Link>
+      <div className={columns.main}>
+        {scopeCount === 0 ? (
+          <p className="card px-5 py-8 text-center text-muted">
+            {readOnly ? "No expenses have been recorded here yet." : "No expenses here yet. Tap Add to log one."}
+          </p>
+        ) : (
+          <>
+            <Panel id="category-heading" title="By category">
+              <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" aria-hidden>
+                {segments.map((s, i) => (
+                  <span
+                    key={s.key}
+                    className="seg-grow h-full rounded-full"
+                    style={{ flexGrow: s.value, flexBasis: 0, minWidth: 6, background: s.shade, "--i": i } as React.CSSProperties}
+                    title={`${s.label}: ${formatEuro(s.value)}`}
+                  />
+                ))}
+              </div>
+              <ul className="mt-4 flex flex-col">
+                {categoryItems.map((c) => (
+                  <li key={c.id} className="flex min-h-12 items-center gap-3">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-line text-ink">
+                      <CategoryIcon id={c.id} size={17} />
+                    </span>
+                    <span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+                      <span className="size-2 shrink-0 rounded-full" style={{ background: c.shade }} aria-hidden />
+                      <span className="truncate">{c.label}</span>
+                    </span>
+                    <span className="tabular text-sm font-semibold">{formatEuro(c.value)}</span>
+                    <span className="tabular w-9 text-right text-xs text-muted">{pct(c.value, scopeTotal)}%</span>
                   </li>
                 ))}
               </ul>
             </Panel>
-          )}
 
-          {scopeLegs.some((l) => l.total > 0 || l.elapsed > 0) && (
-            <Panel id="leg-heading" title="By trip leg">
-              <ul className="flex flex-col divide-y divide-line">
-                {scopeLegs
-                  .filter((l) => l.total > 0 || l.elapsed > 0)
-                  .map((l) => (
-                    <li key={l.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm">
-                          {l.flag} {l.cities}
+            {monthItems.length > 0 && (
+              <Panel id="month-heading" title="By month">
+                <ColumnChart
+                  items={monthItems}
+                  label={`Spending in euro by month. ${monthItems
+                    .map((m) => `${m.label} ${formatEuro(m.value)}`)
+                    .join(", ")}.`}
+                />
+              </Panel>
+            )}
+
+            {!scope && countryRows.length > 0 && (
+              <Panel id="country-heading" title="By country">
+                <ul className="-mx-2 flex flex-col">
+                  {countryRows.map((c) => (
+                    <li key={c.key}>
+                      <Link
+                        href={hrefFor(c.key)}
+                        scroll={false}
+                        className="flex min-h-12 items-center gap-3 rounded-xl px-2"
+                      >
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-line text-lg" aria-hidden>
+                          {c.flag}
                         </span>
-                        <span className="tabular block text-xs text-muted">
-                          {formatShortDate(l.startDate)} to {formatShortDate(l.endDate)}
-                          {l.elapsed > 0 && ` · ${formatEuro(l.total / l.elapsed)} per day`}
-                        </span>
-                      </span>
-                      <span className="tabular text-sm font-semibold">{formatEuro(l.total)}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm">{c.label}</span>
+                        <span className="tabular text-sm font-semibold">{formatEuro(c.value)}</span>
+                        <span className="tabular w-9 text-right text-xs text-muted">{pct(c.value, grandTotal)}%</span>
+                      </Link>
                     </li>
                   ))}
-              </ul>
-            </Panel>
-          )}
-        </>
-      )}
+                </ul>
+              </Panel>
+            )}
+
+            {scopeLegs.some((l) => l.total > 0 || l.elapsed > 0) && (
+              <Panel id="leg-heading" title="By trip leg">
+                <ul className="flex flex-col divide-y divide-line">
+                  {scopeLegs
+                    .filter((l) => l.total > 0 || l.elapsed > 0)
+                    .map((l) => (
+                      <li key={l.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm">
+                            {l.flag} {l.cities}
+                          </span>
+                          <span className="tabular block text-xs text-muted">
+                            {formatShortDate(l.startDate)} to {formatShortDate(l.endDate)}
+                            {l.elapsed > 0 && ` · ${formatEuro(l.total / l.elapsed)} per day`}
+                          </span>
+                        </span>
+                        <span className="tabular text-sm font-semibold">{formatEuro(l.total)}</span>
+                      </li>
+                    ))}
+                </ul>
+              </Panel>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

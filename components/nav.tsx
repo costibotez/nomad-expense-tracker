@@ -21,10 +21,10 @@ export function Nav() {
   const active = NAV_ITEMS.findIndex(({ href }) => (href === routes.app ? pathname === routes.app : pathname.startsWith(href)));
   return (
     <>
-      <div className="dock-fade" aria-hidden />
+      <div className="dock-fade lg:hidden" aria-hidden />
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+14px)] z-10 flex justify-center"
+        className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+14px)] z-10 flex justify-center lg:hidden"
       >
         <ul
           className="relative flex items-center gap-2 rounded-full bg-pill p-1.5 shadow-[0_12px_32px_-10px_rgba(0,0,0,0.55)]"

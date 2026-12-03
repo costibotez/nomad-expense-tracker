@@ -341,7 +341,6 @@ button:not([data-no-press]):active:not(:disabled),
   display: inline-block;
   height: 1lh;
   overflow: clip;
-  overflow-clip-margin: 0.08em;
 }
 .roll-col {
   display: flex;

@@ -1,6 +1,18 @@
 import Link from "next/link";
 import { Nfc } from "lucide-react";
 
+/**
+ * Desktop page layout, as in the Macros day view: a pinned summary column on
+ * the left and the long content on the right. Below lg both column wrappers
+ * are `display: contents`, so phones get the plain single column, unchanged.
+ */
+export const columns = {
+  page: "flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:gap-6",
+  // Pinned only when the window is tall enough to show the whole column.
+  side: "stagger contents lg:top-8 lg:flex lg:flex-col lg:gap-5 lg:[@media(min-height:760px)]:sticky",
+  main: "stagger contents lg:flex lg:flex-col lg:gap-5",
+};
+
 /** The black panel at the top of every screen. */
 export function Hero({
   title,
@@ -14,7 +26,7 @@ export function Hero({
   children?: React.ReactNode;
 }) {
   return (
-    <header className="hero -mx-4 rounded-b-[32px] bg-hero px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-6 text-hero-ink">
+    <header className="hero -mx-4 rounded-b-[32px] bg-hero px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-6 text-hero-ink lg:mx-0 lg:rounded-[28px] lg:p-6">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-[28px] leading-tight font-semibold tracking-tight">{title}</h1>
