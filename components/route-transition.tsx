@@ -3,9 +3,10 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { NAV_ITEMS } from "@/components/nav";
+import { routes } from "@/lib/routes";
 
 const tabIndex = (path: string) => {
-  const i = NAV_ITEMS.findIndex((n) => (n.href === "/" ? path === "/" : path.startsWith(n.href)));
+  const i = NAV_ITEMS.findIndex((n) => (n.href === routes.app ? path === routes.app : path.startsWith(n.href)));
   return i < 0 ? 0 : i;
 };
 

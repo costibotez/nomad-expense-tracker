@@ -1,14 +1,15 @@
 "use client";
 
+import { routes } from "@/lib/routes";
 import { ChartPie, Map, Plus, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 export const NAV_ITEMS = [
-  { href: "/dashboard", label: "Overview", Icon: ChartPie },
-  { href: "/expenses", label: "Expenses", Icon: ReceiptText },
-  { href: "/", label: "Add expense", Icon: Plus },
-  { href: "/trip", label: "Trip", Icon: Map },
+  { href: routes.overview, label: "Overview", Icon: ChartPie },
+  { href: routes.expenses, label: "Expenses", Icon: ReceiptText },
+  { href: routes.app, label: "Add expense", Icon: Plus },
+  { href: routes.trip, label: "Trip", Icon: Map },
 ];
 
 /** Tab size and gap in px; the thumb steps by their sum. */
@@ -17,7 +18,7 @@ const GAP = 8;
 
 export function Nav() {
   const pathname = usePathname();
-  const active = NAV_ITEMS.findIndex(({ href }) => (href === "/" ? pathname === "/" : pathname.startsWith(href)));
+  const active = NAV_ITEMS.findIndex(({ href }) => (href === routes.app ? pathname === routes.app : pathname.startsWith(href)));
   return (
     <>
       <div className="dock-fade" aria-hidden />
