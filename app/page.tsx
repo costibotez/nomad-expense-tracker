@@ -19,7 +19,7 @@ export default function HomePage() {
   return (
     <div className="landing">
       <header className="landing-header">
-        <Link href="/" className="landing-logo" aria-label="Nomad Expenses home"><span className="logo-mark">N<span>✳</span></span><span>nomad<br />expenses</span></Link>
+        <Link href="/" className="landing-logo" aria-label="Nomad Expenses home"><Image src="/icon.svg" alt="" width={38} height={38} className="logo-mark" priority /><span>nomad<br />expenses</span></Link>
         <nav aria-label="Main navigation" className="landing-nav"><a href="#how-it-works">How it works</a><a href="#features">Features</a><a href="#faq">FAQ</a></nav>
         <div className="landing-header-actions">
           <a className="landing-github" href="https://github.com/costibotez/nomad-expense-tracker" aria-label="View Nomad Expenses on GitHub">
