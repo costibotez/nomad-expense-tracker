@@ -1,15 +1,13 @@
 import { routes } from "@/lib/routes";
-import { desc, eq, isNull, type SQL } from "drizzle-orm";
 import { Download } from "lucide-react";
 import { ExpenseFilters } from "@/components/expense-filters";
 import { ExpenseRow } from "@/components/expense-row";
 import { SwipeToDelete } from "@/components/swipe-to-delete";
 import { columns, Hero } from "@/components/ui";
 import { CATEGORIES, CATEGORY_IDS, categoryOf } from "@/lib/constants";
-import { expenses, legs } from "@/lib/db/schema";
 import { formatDay, formatEuro } from "@/lib/format";
 import { Roll } from "@/components/motion";
-import { expensesWithLeg, getLegs, NO_LEG } from "@/lib/queries";
+import { getExpenses, getLegs, NO_LEG } from "@/lib/queries";
 import { requireUser } from "@/lib/session";
 
 export default async function ExpensesPage({ searchParams }: PageProps<"/app/expenses">) {
@@ -17,16 +15,8 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/app/exp
   const category = typeof params.category === "string" ? params.category : "";
   const country = typeof params.country === "string" ? params.country : "";
 
-  const filters: SQL[] = [];
-  if (CATEGORY_IDS.includes(category)) filters.push(eq(expenses.category, category));
-  if (country === NO_LEG) filters.push(isNull(expenses.legId));
-  else if (country) filters.push(eq(legs.country, country));
-
   const userId = await requireUser();
-  const [rows, allLegs] = await Promise.all([
-    expensesWithLeg(userId, ...filters).orderBy(desc(expenses.date), desc(expenses.id)),
-    getLegs(userId),
-  ]);
+  const [rows, allLegs] = await Promise.all([getExpenses(userId, category, country), getLegs(userId)]);
   const countries = [...new Set(allLegs.map((l) => l.country))];
 
   const days: { date: string; total: number; rows: typeof rows }[] = [];
@@ -40,7 +30,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/app/exp
     day.total += Number(row.amountEur);
   }
   const total = rows.reduce((sum, r) => sum + Number(r.amountEur), 0);
-  const filtered = filters.length > 0;
+  const filtered = CATEGORY_IDS.includes(category) || country !== "";
 
   return (
     <div className={columns.page}>

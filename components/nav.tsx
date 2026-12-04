@@ -40,8 +40,10 @@ export function Nav() {
             const on = i === active;
             return (
               <li key={href} className="relative">
+                {/* A full prefetch carries the cached screen, so the tab opens at once. */}
                 <Link
                   href={href}
+                  prefetch
                   aria-label={label}
                   aria-current={on ? "page" : undefined}
                   className={`press-deep flex size-[52px] items-center justify-center rounded-full ${

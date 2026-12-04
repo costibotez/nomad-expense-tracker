@@ -1,13 +1,11 @@
-import { eq } from "drizzle-orm";
 import { ExpenseForm } from "@/components/expense-form";
 import { ExpenseRow } from "@/components/expense-row";
 import { RepeatButton } from "@/components/repeat-button";
 import { columns } from "@/components/ui";
 import { deleteExpense } from "@/app/actions";
 import { categoryOf } from "@/lib/constants";
-import { expenses } from "@/lib/db/schema";
 import { formatAmount, formatEuro, formatShortDate } from "@/lib/format";
-import { expensesWithLeg, getLegs, recentExpenses, serverToday } from "@/lib/queries";
+import { getExpenseWithLeg, getLegs, getRecentExpenses, serverToday } from "@/lib/queries";
 import { requireUser } from "@/lib/session";
 
 export default async function AddPage({ searchParams }: PageProps<"/app">) {
@@ -15,19 +13,18 @@ export default async function AddPage({ searchParams }: PageProps<"/app">) {
   const savedId = typeof params.saved === "string" ? Number(params.saved) : NaN;
 
   const userId = await requireUser();
-  const [legs, recent, savedRows] = await Promise.all([
+  const [legs, recent, saved] = await Promise.all([
     getLegs(userId),
-    recentExpenses(userId, 5),
-    Number.isInteger(savedId) ? expensesWithLeg(userId, eq(expenses.id, savedId)) : [],
+    getRecentExpenses(userId, 5),
+    Number.isInteger(savedId) ? getExpenseWithLeg(userId, savedId) : undefined,
   ]);
-  const saved = savedRows[0];
   const repeated = params.repeated === "1";
 
   return (
     <div className={columns.page}>
       <div className={columns.side}>
         {/* The key gives a clean form after each save. */}
-        <ExpenseForm key={saved?.id ?? "new"} legs={legs} serverToday={serverToday()} title="Add expense" />
+        <ExpenseForm key={saved?.id ?? "new"} legs={legs} serverToday={await serverToday()} title="Add expense" />
       </div>
 
       <div className={columns.main}>

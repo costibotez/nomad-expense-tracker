@@ -1,5 +1,4 @@
 import { routes } from "@/lib/routes";
-import { desc, eq, sql } from "drizzle-orm";
 import { Download, GripVertical, Link2, LogOut, Plus } from "lucide-react";
 import { createShareLink, logout, reorderLegs } from "@/app/actions";
 import { FamilyMark } from "@/components/family-mark";
@@ -7,29 +6,20 @@ import { LegForm } from "@/components/leg-form";
 import { ShareLinkRow } from "@/components/share-link-row";
 import { SortableList } from "@/components/sortable-list";
 import { columns, Hero, TripCard } from "@/components/ui";
-import { db } from "@/lib/db";
-import { expenses, shareLinks } from "@/lib/db/schema";
 import { daysBetween, formatEuro, formatShortDate } from "@/lib/format";
 import { COUNTRY_OPTIONS, CURRENCY_OPTIONS, currencyName } from "@/lib/places";
-import { getLegs, serverToday } from "@/lib/queries";
+import { getLegs, getLegTotals, getShareLinks, serverToday } from "@/lib/queries";
 import { requireUser } from "@/lib/session";
 
 export default async function TripPage() {
   const userId = await requireUser();
   const [legs, totals, links] = await Promise.all([
     getLegs(userId),
-    db
-      .select({
-        legId: expenses.legId,
-        total: sql<string>`coalesce(sum(${expenses.amountEur}), 0)`,
-      })
-      .from(expenses)
-      .where(eq(expenses.userId, userId))
-      .groupBy(expenses.legId),
-    db.select().from(shareLinks).where(eq(shareLinks.userId, userId)).orderBy(desc(shareLinks.createdAt)),
+    getLegTotals(userId),
+    getShareLinks(userId),
   ]);
   const spent = new Map(totals.map((t) => [t.legId, Number(t.total)]));
-  const today = serverToday();
+  const today = await serverToday();
 
   // The card shows the leg you are in, or the next one before the trip starts.
   const current = legs.find((l) => l.startDate <= today && today <= l.endDate);

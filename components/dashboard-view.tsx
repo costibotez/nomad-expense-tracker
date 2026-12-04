@@ -1,22 +1,15 @@
 import { routes } from "@/lib/routes";
-import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { Download, Plus, ReceiptText, Share2 } from "lucide-react";
 import Link from "next/link";
 import { CardCarousel, type CarouselItem } from "@/components/card-carousel";
 import { ColumnChart, type ColumnItem } from "@/components/charts";
 import { columns, Hero, HeroButton, Panel, RoundAction } from "@/components/ui";
 import { CATEGORIES } from "@/lib/constants";
-import { db } from "@/lib/db";
-import { expenses, legs } from "@/lib/db/schema";
 import { daysBetween, formatEuro, formatMonth, formatShortDate } from "@/lib/format";
 import { CategoryIcon } from "@/lib/icons";
 import { Roll } from "@/components/motion";
 import { currencyName } from "@/lib/places";
-import { getLegs, NO_LEG, serverToday } from "@/lib/queries";
-
-const total = sql<string>`coalesce(sum(${expenses.amountEur}), 0)`;
-const count = sql<number>`count(*)::int`;
-const month = sql<string>`to_char(${expenses.date}, 'YYYY-MM')`;
+import { getLegs, getLegTotals, getScopeTotals, NO_LEG, serverToday } from "@/lib/queries";
 
 /** Days of a date range that have already happened, counting today. */
 function elapsedDays(start: string, end: string, today: string) {
@@ -57,16 +50,9 @@ export async function DashboardView({
   intro?: string;
   readOnly?: boolean;
 }) {
-  const [allLegs, byLeg] = await Promise.all([
-    getLegs(userId),
-    db
-      .select({ legId: expenses.legId, total, count })
-      .from(expenses)
-      .where(eq(expenses.userId, userId))
-      .groupBy(expenses.legId),
-  ]);
+  const [allLegs, byLeg] = await Promise.all([getLegs(userId), getLegTotals(userId)]);
 
-  const today = serverToday();
+  const today = await serverToday();
   const legTotals = new Map(byLeg.map((r) => [r.legId, { total: Number(r.total), count: r.count }]));
   const noLegTotal = legTotals.get(null)?.total ?? 0;
   const countryNames = [...new Set(allLegs.map((l) => l.country))];
@@ -74,26 +60,7 @@ export async function DashboardView({
   // An unknown country falls back to the whole trip.
   const scope =
     country === NO_LEG && noLegTotal > 0 ? NO_LEG : countryNames.includes(country) ? country : "";
-  const filter: SQL | undefined = and(
-    eq(expenses.userId, userId),
-    scope === NO_LEG ? isNull(expenses.legId) : scope ? eq(legs.country, scope) : undefined,
-  );
-
-  const [byCategory, byMonth] = await Promise.all([
-    db
-      .select({ category: expenses.category, total, count })
-      .from(expenses)
-      .leftJoin(legs, eq(expenses.legId, legs.id))
-      .where(filter)
-      .groupBy(expenses.category),
-    db
-      .select({ month, total })
-      .from(expenses)
-      .leftJoin(legs, eq(expenses.legId, legs.id))
-      .where(filter)
-      .groupBy(month)
-      .orderBy(month),
-  ]);
+  const { byCategory, byMonth } = await getScopeTotals(userId, scope);
 
   const legRows = allLegs.map((leg) => ({
     ...leg,
