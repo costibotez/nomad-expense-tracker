@@ -12,7 +12,7 @@
  * Signing out clears every saved screen, so the phone keeps no figures.
  */
 
-const VERSION = "v3";
+const VERSION = "v4";
 const PAGES = `pages-${VERSION}`;
 const ASSETS = `assets-${VERSION}`;
 const MAX_ASSETS = 400;
@@ -25,7 +25,9 @@ const APP_PAGES = new Set([APP, `${APP}/overview`, `${APP}/expenses`, `${APP}/tr
 const SIGNED_OUT_PAGES = new Set([`${APP}/login`, `${APP}/signup`]);
 const STATIC_FILES = new Set([
   "/manifest.webmanifest",
-  "/icon.svg",
+  "/favicon.ico",
+  "/icon-maskable-512.png",
+  "/logo.png",
   "/icon-192.png",
   "/icon-512.png",
   "/apple-icon.png",
