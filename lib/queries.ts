@@ -21,7 +21,7 @@ export const expenseRow = {
   note: expenses.note,
   legId: expenses.legId,
   rate: expenses.rate,
-  amountEur: expenses.amountEur,
+  amountHome: expenses.amountHome,
   country: legs.country,
   flag: legs.flag,
   kind: expenses.kind,

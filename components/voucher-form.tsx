@@ -5,7 +5,7 @@ import { saveVoucher } from "@/app/actions";
 import type { FormLeg } from "@/components/expense-form";
 import { Hero } from "@/components/ui";
 import { CATEGORIES, CURRENCIES } from "@/lib/constants";
-import { formatEuro, formatShortDate } from "@/lib/format";
+import { formatMoney, formatShortDate } from "@/lib/format";
 
 export type FormVoucherFull = {
   id: number;
@@ -40,12 +40,14 @@ type Lookup = { key: string; rate: number | null };
 export function VoucherForm({
   legs,
   voucher,
+  homeCurrency,
   serverToday,
   title,
   headerAction,
 }: {
   legs: FormLeg[];
   voucher?: FormVoucherFull;
+  homeCurrency: string;
   serverToday: string;
   title: string;
   headerAction?: React.ReactNode;
@@ -55,24 +57,24 @@ export function VoucherForm({
 
   const [issuer, setIssuer] = useState(voucher?.issuer ?? "");
   const [amount, setAmount] = useState(voucher ? String(Number(voucher.amount)) : "");
-  const [currency, setCurrency] = useState(voucher?.currency ?? "EUR");
+  const [currency, setCurrency] = useState(voucher?.currency ?? homeCurrency);
   const [issuedChoice, setIssuedChoice] = useState<string | null>(voucher?.issuedOn ?? null);
   const [expiresOn, setExpiresOn] = useState(voucher?.expiresOn ?? "");
   const [category, setCategory] = useState(voucher?.category ?? "flights");
   const [legId, setLegId] = useState<number | null>(voucher?.legId ?? null);
   const [note, setNote] = useState(voucher?.note ?? "");
   const [rateChoice, setRateChoice] = useState<string | null>(
-    voucher && voucher.currency !== "EUR" ? trimRate(Number(voucher.rate)) : null,
+    voucher && voucher.currency !== homeCurrency ? trimRate(Number(voucher.rate)) : null,
   );
   const [lookup, setLookup] = useState<Lookup | null>(null);
 
   const issuedOn = issuedChoice ?? today;
   const currencyCodes = [
-    ...new Set([...CURRENCIES.map((c) => c.code), ...legs.map((l) => l.currency), ...(voucher ? [voucher.currency] : [])]),
+    ...new Set([homeCurrency, ...CURRENCIES.map((c) => c.code), ...legs.map((l) => l.currency), ...(voucher ? [voucher.currency] : [])]),
   ];
 
   const lookupKey = `${currency}|${issuedOn}`;
-  const needsLookup = currency !== "EUR" && rateChoice === null;
+  const needsLookup = currency !== homeCurrency && rateChoice === null;
   useEffect(() => {
     if (!needsLookup) return;
     const [c, d] = lookupKey.split("|");
@@ -87,10 +89,10 @@ export function VoucherForm({
   }, [lookupKey, needsLookup]);
 
   const lookedUp = lookup?.key === lookupKey ? lookup.rate : null;
-  const rateText = currency === "EUR" ? "1" : (rateChoice ?? (lookedUp ? trimRate(lookedUp) : ""));
+  const rateText = currency === homeCurrency ? "1" : (rateChoice ?? (lookedUp ? trimRate(lookedUp) : ""));
   const rate = parseNumber(rateText);
   const amountNumber = parseNumber(amount);
-  const euro = Number.isFinite(amountNumber) && rate > 0 ? amountNumber / rate : null;
+  const inHome = Number.isFinite(amountNumber) && rate > 0 ? amountNumber / rate : null;
 
   return (
     <form action={action} className="flex flex-col gap-5">
@@ -133,7 +135,7 @@ export function VoucherForm({
           </label>
         </div>
         <p className="tabular mt-1 min-h-5 text-sm text-hero-muted" aria-live="polite">
-          {euro !== null ? `${formatEuro(euro)} back in your totals` : "Counts as money back in your totals"}
+          {inHome !== null ? `${formatMoney(inHome, homeCurrency)} back in your totals` : "Counts as money back in your totals"}
         </p>
       </Hero>
 
@@ -206,9 +208,9 @@ export function VoucherForm({
           <span className="text-xs font-normal text-muted">Pick the leg of the refunded booking, so its total goes down.</span>
         </label>
 
-        {currency !== "EUR" && (
+        {currency !== homeCurrency && (
           <label className="flex flex-col gap-1 text-sm font-medium">
-            {currency} for one euro
+            {currency} for one {homeCurrency}
             <input
               className="field tabular"
               name="rate"

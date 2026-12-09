@@ -6,7 +6,7 @@ import { useOnline } from "@/components/offline-sync";
 import { Hero } from "@/components/ui";
 import { CategoryIcon } from "@/lib/icons";
 import { CATEGORIES, CURRENCIES } from "@/lib/constants";
-import { formatAmount, formatEuro, formatShortDate, isIsoDate } from "@/lib/format";
+import { formatAmount, formatMoney, formatShortDate, isIsoDate } from "@/lib/format";
 import { enqueueExpense, isNetworkError } from "@/lib/offline-queue";
 import type { FormVoucher } from "@/lib/vouchers";
 
@@ -63,6 +63,7 @@ const field = (formData: FormData, key: string) => {
 export function ExpenseForm({
   legs,
   vouchers = [],
+  homeCurrency,
   expense,
   serverToday,
   title,
@@ -70,6 +71,8 @@ export function ExpenseForm({
 }: {
   legs: FormLeg[];
   vouchers?: FormVoucher[];
+  /** The currency totals are shown in. Rates are per one unit of it. */
+  homeCurrency: string;
   expense?: FormExpense;
   serverToday: string;
   title: string;
@@ -89,7 +92,7 @@ export function ExpenseForm({
   );
   const [currencyChoice, setCurrencyChoice] = useState<string | null>(expense?.currency ?? null);
   const [rateChoice, setRateChoice] = useState<string | null>(
-    expense && expense.currency !== "EUR" ? trimRate(Number(expense.rate)) : null,
+    expense && expense.currency !== homeCurrency ? trimRate(Number(expense.rate)) : null,
   );
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [voucherChoice, setVoucherChoice] = useState<number | null>(expense?.voucherId ?? null);
@@ -117,7 +120,8 @@ export function ExpenseForm({
       date,
       note: field(formData, "note").slice(0, 300),
       legId: field(formData, "legId"),
-      rate: field(formData, "currency") === "EUR" ? "" : field(formData, "rate"),
+      rate: field(formData, "currency") === homeCurrency ? "" : field(formData, "rate"),
+      home: homeCurrency,
       voucherId: field(formData, "voucherId"),
       voucherAmount: field(formData, "voucherAmount"),
     });
@@ -152,15 +156,15 @@ export function ExpenseForm({
   const legByDate = legs.find((l) => l.startDate <= date && date <= l.endDate) ?? null;
   const legId = legChoice === undefined ? (legByDate?.id ?? null) : legChoice;
   const leg = legs.find((l) => l.id === legId) ?? null;
-  const currency = currencyChoice ?? leg?.currency ?? "EUR";
+  const currency = currencyChoice ?? leg?.currency ?? homeCurrency;
 
   // The trip currencies, plus any other currency a leg or this expense uses.
   const currencyCodes = [
-    ...new Set([...CURRENCIES.map((c) => c.code), ...legs.map((l) => l.currency), ...(expense ? [expense.currency] : [])]),
+    ...new Set([homeCurrency, ...CURRENCIES.map((c) => c.code), ...legs.map((l) => l.currency), ...(expense ? [expense.currency] : [])]),
   ];
 
   const lookupKey = `${currency}|${date}`;
-  const needsLookup = currency !== "EUR" && rateChoice === null;
+  const needsLookup = currency !== homeCurrency && rateChoice === null;
 
   useEffect(() => {
     if (!needsLookup) return;
@@ -178,10 +182,10 @@ export function ExpenseForm({
   const lookupDone = lookup?.key === lookupKey;
   const lookedUpRate = lookupDone ? lookup.rate : null;
   const rateText =
-    currency === "EUR" ? "1" : (rateChoice ?? (lookedUpRate ? trimRate(lookedUpRate) : ""));
+    currency === homeCurrency ? "1" : (rateChoice ?? (lookedUpRate ? trimRate(lookedUpRate) : ""));
   const rate = parseNumber(rateText);
   const amountNumber = parseNumber(amount);
-  const euro =
+  const inHome =
     Number.isFinite(amountNumber) && Number.isFinite(rate) && rate > 0 ? amountNumber / rate : null;
 
   // The part of a booking a voucher pays for, in the voucher currency. It never goes past what is left.
@@ -189,7 +193,7 @@ export function ExpenseForm({
   let voucherDefault = "";
   if (voucher && Number.isFinite(amountNumber)) {
     const inVoucherCurrency =
-      voucher.currency === currency ? amountNumber : euro !== null ? euro * voucher.rate : NaN;
+      voucher.currency === currency ? amountNumber : inHome !== null ? inHome * voucher.rate : NaN;
     if (Number.isFinite(inVoucherCurrency)) {
       voucherDefault = String(Math.round(Math.min(inVoucherCurrency, voucher.left) * 100) / 100);
     }
@@ -197,7 +201,7 @@ export function ExpenseForm({
   const voucherAmountText = voucherAmountChoice ?? voucherDefault;
 
   let rateHint = "";
-  if (currency !== "EUR") {
+  if (currency !== homeCurrency) {
     if (rateChoice !== null) rateHint = "Your own rate";
     else if (!online && !lookedUpRate) rateHint = "Offline. Leave it empty to look it up when it syncs";
     else if (!lookupDone) rateHint = "Looking up the rate";
@@ -246,10 +250,10 @@ export function ExpenseForm({
           </label>
         </div>
         <p className="tabular mt-1 min-h-5 text-sm text-hero-muted" aria-live="polite">
-          {currency === "EUR"
-            ? "Paid in euro"
-            : euro !== null
-              ? `About ${formatEuro(euro)}`
+          {currency === homeCurrency
+            ? `Paid in ${homeCurrency}, your home currency`
+            : inHome !== null
+              ? `About ${formatMoney(inHome, homeCurrency)}`
               : (CURRENCIES.find((c) => c.code === currency)?.name ?? currency)}
         </p>
       </Hero>
@@ -337,9 +341,9 @@ export function ExpenseForm({
         </label>
       </div>
 
-      {currency !== "EUR" && (
+      {currency !== homeCurrency && (
         <label className="flex flex-col gap-1 text-sm font-medium">
-          {currency} for one euro
+          {currency} for one {homeCurrency}
           <input
             className="field tabular"
             name="rate"

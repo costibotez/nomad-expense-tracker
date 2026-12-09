@@ -1,7 +1,7 @@
 import { Ticket } from "lucide-react";
 import Link from "next/link";
 import { categoryOf } from "@/lib/constants";
-import { formatAmount, formatEuro } from "@/lib/format";
+import { formatAmount, formatMoney } from "@/lib/format";
 import { CategoryIcon } from "@/lib/icons";
 
 export type RowExpense = {
@@ -10,7 +10,7 @@ export type RowExpense = {
   currency: string;
   category: string;
   note: string;
-  amountEur: string;
+  amountHome: string;
   country: string | null;
   flag: string | null;
   kind?: string;
@@ -20,7 +20,8 @@ export type RowExpense = {
   voucherCurrency?: string | null;
 };
 
-export function ExpenseRow({ expense, detail }: { expense: RowExpense; detail?: string }) {
+/** `home` is the currency totals are shown in. */
+export function ExpenseRow({ expense, detail, home }: { expense: RowExpense; detail?: string; home: string }) {
   const category = categoryOf(expense.category);
   const refund = expense.kind === "refund";
   const voucherUse =
@@ -33,7 +34,7 @@ export function ExpenseRow({ expense, detail }: { expense: RowExpense; detail?: 
     <Link
       href={href}
       className="flex min-h-16 items-center gap-3 px-4 py-2.5"
-      aria-label={`${refund ? "Open voucher" : "Edit"} ${category.label} ${formatEuro(Number(expense.amountEur))}`}
+      aria-label={`${refund ? "Open voucher" : "Edit"} ${category.label} ${formatMoney(Number(expense.amountHome), home)}`}
     >
       <span
         className={`flex size-10 shrink-0 items-center justify-center rounded-xl border ${
@@ -51,9 +52,9 @@ export function ExpenseRow({ expense, detail }: { expense: RowExpense; detail?: 
       </span>
       <span className="tabular text-right">
         <span className={`block text-sm font-semibold ${refund ? "text-brand" : ""}`}>
-          {formatEuro(Number(expense.amountEur))}
+          {formatMoney(Number(expense.amountHome), home)}
         </span>
-        {expense.currency !== "EUR" && (
+        {expense.currency !== home && (
           <span className="block text-xs text-muted">
             {formatAmount(Number(expense.amount), expense.currency)}
           </span>

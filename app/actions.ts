@@ -11,6 +11,7 @@ import { DEMO_MODE, DEMO_NOTICE } from "@/lib/demo";
 import { expenses, legs, settings, shareLinks, vouchers } from "@/lib/db/schema";
 import { isIsoDate } from "@/lib/format";
 import { countryByCode, isCurrencyCode } from "@/lib/places";
+import { changeHomeCurrency, getHomeCurrency } from "@/lib/home-currency";
 import { fetchRate } from "@/lib/rates";
 import { parseNumber, saveExpenseInput } from "@/lib/save-expense";
 import { CATEGORY_IDS } from "@/lib/constants";
@@ -69,6 +70,13 @@ export async function saveSetupName(formData: FormData) {
   if (DEMO_MODE) redirect("/");
   const name = text(formData, "name").slice(0, 40);
   await db.insert(settings).values({ id: 1, name }).onConflictDoUpdate({ target: settings.id, set: { name } });
+  const home = text(formData, "homeCurrency");
+  // A fresh install has nothing to convert. One that has expenses converts them.
+  if (isCurrencyCode(home)) {
+    const result = await changeHomeCurrency(home);
+    // The rates for existing expenses could not be found: stay on this step and say so.
+    if (result.error) redirect(`/setup?step=name&currency=${home}`);
+  }
   redirect("/setup?step=trip");
 }
 
@@ -152,10 +160,11 @@ export async function repeatExpense(formData: FormData) {
   // Without a rate for the new day the rate of the original expense is close
   // enough, and it can be corrected by editing the copy.
   const amount = Number(source.amount);
+  const home = await getHomeCurrency();
   const rate =
-    source.currency === "EUR" || source.date === date
+    source.currency === home || source.date === date
       ? Number(source.rate)
-      : ((await fetchRate(source.currency, date)) ?? Number(source.rate));
+      : ((await fetchRate(source.currency, date, home)) ?? Number(source.rate));
 
   const [row] = await db
     .insert(expenses)
@@ -166,8 +175,8 @@ export async function repeatExpense(formData: FormData) {
       category: source.category,
       note: source.note,
       legId: leg?.id ?? null,
-      rate: rate.toFixed(8),
-      amountEur: (Math.round((amount / rate) * 100) / 100).toFixed(2),
+      rate: rate.toFixed(12),
+      amountHome: (Math.round((amount / rate) * 100) / 100).toFixed(2),
     })
     .returning({ id: expenses.id });
 
@@ -349,13 +358,14 @@ export async function saveVoucher(_prev: FormState, formData: FormData): Promise
   }
 
   let rate: number | null;
-  if (currency === "EUR") rate = 1;
+  const home = await getHomeCurrency();
+  if (currency === home) rate = 1;
   else if (rateRaw) {
     rate = parseNumber(rateRaw);
     if (!Number.isFinite(rate) || rate <= 0) return { error: "The exchange rate must be above zero." };
   } else {
-    rate = await fetchRate(currency, issuedOn);
-    if (!rate) return { error: `Could not look up the ${currency} rate. Type how many ${currency} one euro buys.` };
+    rate = await fetchRate(currency, issuedOn, home);
+    if (!rate) return { error: `Could not look up the ${currency} rate. Type how many ${currency} one ${home} buys.` };
   }
 
   if (id !== null) {
@@ -373,7 +383,7 @@ export async function saveVoucher(_prev: FormState, formData: FormData): Promise
     issuer,
     currency,
     amount: amount.toFixed(2),
-    rate: rate.toFixed(8),
+    rate: rate.toFixed(12),
     issuedOn,
     expiresOn: expiresOn || null,
     note,
@@ -386,8 +396,8 @@ export async function saveVoucher(_prev: FormState, formData: FormData): Promise
     category,
     note: `Voucher from ${issuer}`,
     legId,
-    rate: rate.toFixed(8),
-    amountEur: (-Math.round((amount / rate) * 100) / 100).toFixed(2),
+    rate: rate.toFixed(12),
+    amountHome: (-Math.round((amount / rate) * 100) / 100).toFixed(2),
   };
 
   const missing = await db.transaction(async (tx) => {
@@ -427,4 +437,19 @@ export async function deleteVoucher(formData: FormData) {
   }
   revalidatePath("/", "layout");
   redirect("/vouchers");
+}
+
+/**
+ * Changes the currency every total is shown in. Every expense and voucher is
+ * converted at the rate of its own day, or nothing changes at all.
+ */
+export async function saveHomeCurrency(_prev: FormState, formData: FormData): Promise<FormState & { done?: string }> {
+  await requireSession();
+  if (DEMO_MODE) return { error: DEMO_NOTICE };
+  const next = text(formData, "homeCurrency");
+  if (!isCurrencyCode(next)) return { error: "Choose a currency." };
+  const result = await changeHomeCurrency(next);
+  if (result.error) return { error: result.error };
+  revalidatePath("/", "layout");
+  return { done: next };
 }

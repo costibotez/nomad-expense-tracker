@@ -7,7 +7,7 @@ import { formatAmount, formatShortDate } from "@/lib/format";
 import { discardQueued } from "@/lib/offline-queue";
 
 /** Expenses logged offline that have not reached the server yet. */
-export function PendingExpenses() {
+export function PendingExpenses({ home }: { home: string }) {
   const { items } = useQueue();
   const online = useOnline();
   if (items.length === 0) return null;
@@ -40,7 +40,7 @@ export function PendingExpenses() {
                   {item.note && <span className="font-normal text-muted">: {item.note}</span>}
                 </p>
                 <p className={`truncate text-xs ${item.error ? "text-danger" : "text-muted"}`}>
-                  {item.error ?? `${formatShortDate(item.date)}${item.rate || item.currency === "EUR" ? "" : ", rate looked up on sync"}`}
+                  {item.error ?? `${formatShortDate(item.date)}${item.rate || item.currency === home ? "" : ", rate looked up on sync"}`}
                 </p>
               </div>
               <span className="tabular shrink-0 text-sm font-semibold">

@@ -22,8 +22,8 @@ export const vouchers = pgTable("vouchers", {
   currency: text("currency").notNull(),
   // The value of the voucher in its own currency.
   amount: numeric("amount", { precision: 16, scale: 2 }).notNull(),
-  // Units of the voucher currency per one euro on the day it was issued.
-  rate: numeric("rate", { precision: 20, scale: 8 }).notNull(),
+  // Units of the voucher currency per one unit of the home currency on the day it was issued.
+  rate: numeric("rate", { precision: 28, scale: 12 }).notNull(),
   issuedOn: date("issued_on").notNull(),
   expiresOn: date("expires_on"),
   note: text("note").notNull().default(""),
@@ -41,9 +41,12 @@ export const expenses = pgTable(
     category: text("category").notNull(),
     note: text("note").notNull().default(""),
     legId: integer("leg_id").references(() => legs.id, { onDelete: "set null" }),
-    // Units of the paid currency per one euro, frozen when the expense is saved.
-    rate: numeric("rate", { precision: 20, scale: 8 }).notNull(),
-    amountEur: numeric("amount_eur", { precision: 14, scale: 2 }).notNull(),
+    // Units of the paid currency per one unit of the home currency, frozen when the expense is saved.
+    // Twelve decimals keep small rates exact, such as euro per Vietnamese dong.
+    rate: numeric("rate", { precision: 28, scale: 12 }).notNull(),
+    // The amount in the home currency. The column predates the home currency setting
+    // and kept its name, so existing databases need no rename.
+    amountHome: numeric("amount_eur", { precision: 16, scale: 2 }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     // "expense" for money spent, "refund" for the credit row of a voucher.
     kind: text("kind").notNull().default("expense"),
@@ -73,6 +76,8 @@ export const settings = pgTable("settings", {
   id: integer("id").primaryKey().default(1),
   // Shown in the greeting on the overview.
   name: text("name").notNull().default(""),
+  // Every total is shown in this currency. Changing it converts every stored amount.
+  homeCurrency: text("home_currency").notNull().default("EUR"),
   // Set when the walkthrough is finished or skipped.
   setupDoneAt: timestamp("setup_done_at", { withTimezone: true }),
 });

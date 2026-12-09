@@ -36,6 +36,13 @@
       "when": 1796808017722,
       "tag": "0004_vouchers",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796809175739,
+      "tag": "0005_home_currency",
+      "breakpoints": true
     }
   ]
 }

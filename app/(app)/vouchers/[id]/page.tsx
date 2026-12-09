@@ -10,18 +10,20 @@ import { db } from "@/lib/db";
 import { expenses, vouchers } from "@/lib/db/schema";
 import { formatAmount, formatShortDate } from "@/lib/format";
 import { expensesWithLeg, getLegs, serverToday } from "@/lib/queries";
+import { getHomeCurrency } from "@/lib/home-currency";
 
 export default async function EditVoucherPage({ params }: PageProps<"/vouchers/[id]">) {
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
 
-  const [[voucher], [refund], bookings, legs] = await Promise.all([
+  const [[voucher], [refund], bookings, legs, home] = await Promise.all([
     db.select().from(vouchers).where(eq(vouchers.id, id)),
     db.select().from(expenses).where(and(eq(expenses.voucherId, id), eq(expenses.kind, "refund"))),
     expensesWithLeg()
       .where(and(eq(expenses.voucherId, id), eq(expenses.kind, "expense")))
       .orderBy(desc(expenses.date), desc(expenses.id)),
     getLegs(),
+    getHomeCurrency(),
   ]);
   if (!voucher) notFound();
   const used = bookings.reduce((sum, b) => sum + Number(b.voucherAmount ?? 0), 0);
@@ -30,6 +32,7 @@ export default async function EditVoucherPage({ params }: PageProps<"/vouchers/[
     <div className="flex flex-col gap-6">
       <VoucherForm
         legs={legs}
+        homeCurrency={home}
         serverToday={serverToday()}
         title="Voucher"
         voucher={{ ...voucher, category: refund?.category ?? "flights", legId: refund?.legId ?? null }}
@@ -53,7 +56,7 @@ export default async function EditVoucherPage({ params }: PageProps<"/vouchers/[
           <ul className="card divide-y divide-line">
             {bookings.map((b) => (
               <li key={b.id}>
-                <ExpenseRow expense={b} detail={formatShortDate(b.date)} />
+                <ExpenseRow expense={b} detail={formatShortDate(b.date)} home={home} />
               </li>
             ))}
           </ul>

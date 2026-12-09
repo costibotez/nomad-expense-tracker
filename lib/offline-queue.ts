@@ -14,6 +14,8 @@ export type QueuedExpense = {
   note: string;
   legId: string;
   rate: string;
+  /** The home currency when it was queued. A typed rate is relative to it. */
+  home?: string;
   voucherId?: string;
   voucherAmount?: string;
   queuedAt: string;
@@ -124,8 +126,8 @@ async function run() {
     if (item.error) continue;
     let response: Response;
     try {
-      const { clientId, amount, currency, category, date, note, legId, rate, voucherId, voucherAmount } = item;
-      const body = { clientId, amount, currency, category, date, note, legId, rate, voucherId, voucherAmount };
+      const { clientId, amount, currency, category, date, note, legId, rate, home, voucherId, voucherAmount } = item;
+      const body = { clientId, amount, currency, category, date, note, legId, rate, home, voucherId, voucherAmount };
       response = await fetch("/api/expenses", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

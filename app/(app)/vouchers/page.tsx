@@ -1,7 +1,8 @@
 import { ArrowLeft, Plus, Ticket } from "lucide-react";
 import Link from "next/link";
 import { Hero, HeroButton } from "@/components/ui";
-import { daysBetween, formatAmount, formatEuro, formatShortDate } from "@/lib/format";
+import { daysBetween, formatAmount, formatMoney, formatShortDate } from "@/lib/format";
+import { getHomeCurrency } from "@/lib/home-currency";
 import { serverToday } from "@/lib/queries";
 import { voucherBalances } from "@/lib/vouchers";
 
@@ -14,12 +15,12 @@ function expiry(expiresOn: string | null, today: string) {
 }
 
 export default async function VouchersPage() {
-  const vouchers = await voucherBalances();
+  const [vouchers, home] = await Promise.all([voucherBalances(), getHomeCurrency()]);
   // Read after the data, so the page renders per request.
   const today = serverToday();
   const active = vouchers.filter((v) => v.left > 0 && (!v.expiresOn || v.expiresOn >= today));
-  const leftEur = active.reduce((sum, v) => sum + v.left / v.rate, 0);
-  const refundedEur = vouchers.reduce((sum, v) => sum + v.amount / v.rate, 0);
+  const leftHome = active.reduce((sum, v) => sum + v.left / v.rate, 0);
+  const refundedHome = vouchers.reduce((sum, v) => sum + v.amount / v.rate, 0);
 
   return (
     <div className="flex flex-col gap-5">
@@ -32,9 +33,9 @@ export default async function VouchersPage() {
         }
       >
         <p className="mt-6 text-xs text-hero-muted">Left to spend</p>
-        <p className="tabular text-[40px] leading-tight font-semibold tracking-tight">{formatEuro(leftEur)}</p>
+        <p className="tabular text-[40px] leading-tight font-semibold tracking-tight">{formatMoney(leftHome, home)}</p>
         <p className="tabular text-sm text-hero-muted">
-          {active.length} {active.length === 1 ? "voucher" : "vouchers"} open · {formatEuro(refundedEur)} refunded in all
+          {active.length} {active.length === 1 ? "voucher" : "vouchers"} open · {formatMoney(refundedHome, home)} refunded in all
         </p>
       </Hero>
 

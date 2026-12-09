@@ -1,9 +1,9 @@
-import { formatCompact, formatEuro } from "@/lib/format";
+import { formatCompact, formatMoney } from "@/lib/format";
 
 export type ColumnItem = { key: string; label: string; value: number };
 
 /** Vertical columns for spending over time. */
-export function ColumnChart({ items, label }: { items: ColumnItem[]; label: string }) {
+export function ColumnChart({ items, label, currency }: { items: ColumnItem[]; label: string; currency: string }) {
   const max = Math.max(...items.map((i) => i.value), 0);
   return (
     <div role="img" aria-label={label}>
@@ -12,7 +12,7 @@ export function ColumnChart({ items, label }: { items: ColumnItem[]; label: stri
           <li
             key={item.key}
             className="flex min-w-0 flex-1 flex-col items-center justify-end"
-            title={`${item.label}: ${formatEuro(item.value)}`}
+            title={`${item.label}: ${formatMoney(item.value, currency)}`}
           >
             <span className="tabular mb-1.5 text-[10px] leading-none text-muted">
               {item.value > 0 ? formatCompact(item.value) : ""}

@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { expenses } from "@/lib/db/schema";
 import { getLegs, serverToday } from "@/lib/queries";
 import { usableVouchers } from "@/lib/vouchers";
+import { getHomeCurrency } from "@/lib/home-currency";
 
 export default async function EditExpensePage({ params }: PageProps<"/expenses/[id]">) {
   const id = Number((await params).id);
@@ -22,7 +23,7 @@ export default async function EditExpensePage({ params }: PageProps<"/expenses/[
   if (!expense) notFound();
   // A voucher refund is edited with its voucher.
   if (expense.kind === "refund") redirect(expense.voucherId ? `/vouchers/${expense.voucherId}` : "/vouchers");
-  const vouchers = await usableVouchers(today, expense.voucherId, expense.id);
+  const [vouchers, home] = await Promise.all([usableVouchers(today, expense.voucherId, expense.id), getHomeCurrency()]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -30,6 +31,7 @@ export default async function EditExpensePage({ params }: PageProps<"/expenses/[
         legs={legs}
         expense={expense}
         vouchers={vouchers}
+        homeCurrency={home}
         serverToday={today}
         title="Edit expense"
         headerAction={

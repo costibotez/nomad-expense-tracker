@@ -12,14 +12,31 @@ const COUNTRY_CODES = (
   "TD TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW"
 ).split(" ");
 
-// The usual currency for countries a long trip through Asia might add. Others default to euro.
+// The usual currency of each country. Countries left out use the euro.
 const COUNTRY_CURRENCY: Record<string, string> = {
   TH: "THB", VN: "VND", JP: "JPY", CN: "CNY", UZ: "UZS", TJ: "TJS", KG: "KGS", KZ: "KZT", RO: "RON",
   MY: "MYR", ID: "IDR", PH: "PHP", KH: "USD", LA: "LAK", MM: "MMK", SG: "SGD", KR: "KRW", TW: "TWD",
   HK: "HKD", MO: "MOP", IN: "INR", NP: "NPR", LK: "LKR", BD: "BDT", BT: "BTN", MV: "MVR", PK: "PKR",
   MN: "MNT", TM: "TMT", AF: "AFN", TR: "TRY", GE: "GEL", AM: "AMD", AZ: "AZN", AE: "AED", OM: "OMR",
   QA: "QAR", SA: "SAR", JO: "JOD", IL: "ILS", EG: "EGP", US: "USD", GB: "GBP", CH: "CHF", AU: "AUD",
-  NZ: "NZD", CA: "CAD", MD: "MDL", BG: "BGN", HU: "HUF", PL: "PLN", CZ: "CZK", RS: "RSD", UA: "UAH",
+  NZ: "NZD", CA: "CAD", MD: "MDL", HU: "HUF", PL: "PLN", CZ: "CZK", RS: "RSD", UA: "UAH",
+  ...Object.fromEntries(
+    (
+      "AG XCD AI XCD AL ALL AO AOA AR ARS AS USD AW AWG BA BAM BB BBD BF XOF BH BHD BI BIF BJ XOF BM BMD " +
+      "BN BND BO BOB BQ USD BR BRL BS BSD BW BWP BY BYN BZ BZD CC AUD CD CDF CF XAF CG XAF CI XOF CK NZD " +
+      "CL CLP CM XAF CO COP CR CRC CU CUP CV CVE CW ANG CX AUD DJ DJF DK DKK DM XCD DO DOP DZ DZD EC USD " +
+      "EH MAD ER ERN ET ETB FJ FJD FK FKP FM USD FO DKK GA XAF GD XCD GG GBP GH GHS GI GIP GL DKK GM GMD " +
+      "GN GNF GQ XAF GT GTQ GU USD GW XOF GY GYD HN HNL HT HTG IM GBP IO USD IQ IQD IR IRR IS ISK JE GBP " +
+      "JM JMD KE KES KI AUD KM KMF KN XCD KP KPW KW KWD KY KYD LB LBP LC XCD LI CHF LR LRD LS LSL LY LYD " +
+      "MA MAD MG MGA MH USD MK MKD ML XOF MP USD MR MRU MS XCD MU MUR MW MWK MX MXN MZ MZN NA NAD NC XPF " +
+      "NE XOF NF AUD NG NGN NI NIO NO NOK NR AUD NU NZD PA PAB PE PEN PF XPF PG PGK PN NZD PR USD PS ILS " +
+      "PW USD PY PYG RU RUB RW RWF SB SBD SC SCR SD SDG SE SEK SH SHP SL SLE SN XOF SO SOS SR SRD SS SSP " +
+      "ST STN SV USD SX ANG SY SYP SZ SZL TC USD TD XAF TG XOF TK NZD TL USD TN TND TO TOP TT TTD TV AUD " +
+      "TZ TZS UG UGX UY UYU VC XCD VE VES VG USD VI USD VU VUV WF XPF WS WST YE YER ZA ZAR ZM ZMW ZW USD"
+    )
+      .match(/[A-Z]{2} [A-Z]{3}/g)!
+      .map((pair) => pair.split(" ")),
+  ),
 };
 
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
@@ -36,7 +53,7 @@ export const COUNTRY_OPTIONS: CountryOption[] = COUNTRY_CODES.map((code) => ({
   code,
   name: regionNames.of(code) ?? code,
   flag: flagOf(code),
-  currency: COUNTRY_CURRENCY[code] ?? "EUR",
+  currency: supportedCurrencies.has(COUNTRY_CURRENCY[code] ?? "") ? COUNTRY_CURRENCY[code] : "EUR",
 })).sort((a, b) => a.name.localeCompare(b.name, "en"));
 
 export function countryByCode(code: string) {

@@ -6,7 +6,8 @@ import { RepeatButton } from "@/components/repeat-button";
 import { deleteExpense } from "@/app/actions";
 import { categoryOf } from "@/lib/constants";
 import { expenses } from "@/lib/db/schema";
-import { formatAmount, formatEuro, formatShortDate } from "@/lib/format";
+import { formatAmount, formatMoney, formatShortDate } from "@/lib/format";
+import { getHomeCurrency } from "@/lib/home-currency";
 import { expensesWithLeg, getLegs, recentExpenses, serverToday } from "@/lib/queries";
 import { usableVouchers } from "@/lib/vouchers";
 
@@ -15,11 +16,12 @@ export default async function AddPage({ searchParams }: PageProps<"/">) {
   const savedId = typeof params.saved === "string" ? Number(params.saved) : NaN;
 
   const today = serverToday();
-  const [legs, recent, savedRows, vouchers] = await Promise.all([
+  const [legs, recent, savedRows, vouchers, home] = await Promise.all([
     getLegs(),
     recentExpenses(5),
     Number.isInteger(savedId) ? expensesWithLeg().where(eq(expenses.id, savedId)) : [],
     usableVouchers(today),
+    getHomeCurrency(),
   ]);
   const saved = savedRows[0];
   const repeated = params.repeated === "1";
@@ -27,14 +29,21 @@ export default async function AddPage({ searchParams }: PageProps<"/">) {
   return (
     <div className="flex flex-col gap-6">
       {/* The key gives a clean form after each save. */}
-      <ExpenseForm key={saved?.id ?? "new"} legs={legs} vouchers={vouchers} serverToday={today} title="Add expense" />
+      <ExpenseForm
+        key={saved?.id ?? "new"}
+        legs={legs}
+        vouchers={vouchers}
+        homeCurrency={home}
+        serverToday={today}
+        title="Add expense"
+      />
 
       {saved && (
         <div role="status" className="card flex items-center justify-between gap-3 px-5 py-3 text-sm">
           <p>
             {repeated ? "Added again" : "Saved"} {categoryOf(saved.category).label.toLowerCase()}:{" "}
             <strong className="tabular">{formatAmount(Number(saved.amount), saved.currency)}</strong>
-            {saved.currency !== "EUR" && <span className="tabular"> ({formatEuro(Number(saved.amountEur))})</span>}
+            {saved.currency !== home && <span className="tabular"> ({formatMoney(Number(saved.amountHome), home)})</span>}
           </p>
           {repeated && (
             <form action={deleteExpense}>
@@ -48,7 +57,7 @@ export default async function AddPage({ searchParams }: PageProps<"/">) {
         </div>
       )}
 
-      <PendingExpenses />
+      <PendingExpenses home={home} />
 
       {recent.length > 0 && (
         <section aria-labelledby="recent-heading">
@@ -60,7 +69,7 @@ export default async function AddPage({ searchParams }: PageProps<"/">) {
             {recent.map((e) => (
               <li key={e.id} className="flex items-center">
                 <div className="min-w-0 flex-1">
-                  <ExpenseRow expense={e} detail={formatShortDate(e.date)} />
+                  <ExpenseRow expense={e} detail={formatShortDate(e.date)} home={home} />
                 </div>
                 {e.kind === "expense" ? (
                   <RepeatButton

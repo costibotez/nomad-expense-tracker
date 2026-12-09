@@ -39,6 +39,7 @@ export async function POST(request: NextRequest) {
     note: field(body, "note"),
     legId: field(body, "legId"),
     rate: field(body, "rate"),
+    home: field(body, "home"),
     voucherId: field(body, "voucherId"),
     voucherAmount: field(body, "voucherAmount"),
   });

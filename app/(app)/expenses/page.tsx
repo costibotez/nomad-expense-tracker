@@ -6,7 +6,8 @@ import { SwipeToDelete } from "@/components/swipe-to-delete";
 import { Hero } from "@/components/ui";
 import { CATEGORIES, CATEGORY_IDS, categoryOf } from "@/lib/constants";
 import { expenses, legs } from "@/lib/db/schema";
-import { formatDay, formatEuro } from "@/lib/format";
+import { formatDay, formatMoney } from "@/lib/format";
+import { getHomeCurrency } from "@/lib/home-currency";
 import { expensesWithLeg, getLegs, NO_LEG } from "@/lib/queries";
 
 export default async function ExpensesPage({ searchParams }: PageProps<"/expenses">) {
@@ -19,11 +20,12 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
   if (country === NO_LEG) filters.push(isNull(expenses.legId));
   else if (country) filters.push(eq(legs.country, country));
 
-  const [rows, allLegs] = await Promise.all([
+  const [rows, allLegs, home] = await Promise.all([
     expensesWithLeg()
       .where(and(...filters))
       .orderBy(desc(expenses.date), desc(expenses.id)),
     getLegs(),
+    getHomeCurrency(),
   ]);
   const countries = [...new Set(allLegs.map((l) => l.country))];
 
@@ -35,9 +37,9 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
       days.push(day);
     }
     day.rows.push(row);
-    day.total += Number(row.amountEur);
+    day.total += Number(row.amountHome);
   }
-  const total = rows.reduce((sum, r) => sum + Number(r.amountEur), 0);
+  const total = rows.reduce((sum, r) => sum + Number(r.amountHome), 0);
   // Voucher refunds lower the total but are not expenses of their own.
   const expenseCount = rows.filter((r) => r.kind === "expense").length;
   const refundCount = rows.length - expenseCount;
@@ -59,7 +61,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
         }
       >
         <p className="mt-6 text-xs text-hero-muted">{filtered ? "Matching these filters" : "All expenses"}</p>
-        <p className="tabular text-[40px] leading-tight font-semibold tracking-tight">{formatEuro(total)}</p>
+        <p className="tabular text-[40px] leading-tight font-semibold tracking-tight">{formatMoney(total, home)}</p>
         <p className="tabular text-sm text-hero-muted">
           {expenseCount} {expenseCount === 1 ? "expense" : "expenses"}
           {refundCount > 0 && ` · ${refundCount} voucher ${refundCount === 1 ? "refund" : "refunds"}`}
@@ -88,18 +90,18 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
         <section key={day.date} aria-label={formatDay(day.date)}>
           <h2 className="tabular mb-2 flex justify-between px-1 text-sm font-medium text-muted">
             <span>{formatDay(day.date)}</span>
-            <span>{formatEuro(day.total)}</span>
+            <span>{formatMoney(day.total, home)}</span>
           </h2>
           <ul className="card divide-y divide-line overflow-hidden">
             {day.rows.map((e) => (
               <li key={e.id}>
                 <SwipeToDelete
                   id={e.id}
-                  label={`Delete ${categoryOf(e.category).label.toLowerCase()} ${formatEuro(Number(e.amountEur))}`}
+                  label={`Delete ${categoryOf(e.category).label.toLowerCase()} ${formatMoney(Number(e.amountHome), home)}`}
                   category={category}
                   country={country}
                 >
-                  <ExpenseRow expense={e} />
+                  <ExpenseRow expense={e} home={home} />
                 </SwipeToDelete>
               </li>
             ))}

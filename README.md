@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <strong>Every currency on the road. One clear total in euro.</strong>
+  <strong>Every currency on the road. One clear total in yours.</strong>
 </p>
 
 <p align="center">
@@ -65,8 +65,8 @@ Nomad Expenses is free and needs no license key.
 
 Nine months on the road through nine countries means nine currencies. Every one of them makes the same question harder: *"what has this trip actually cost so far?"* Nomad Expenses answers it from data you enter in seconds:
 
-- You pay 320 baht for dinner in Chiang Mai. You type the amount, tap **Food** and save. The app already knows you are in Thailand, already picked baht and already converted it to euro at the rate for that day.
-- Months later in Almaty you open the overview and see flights, accommodation, food and everything else as euro totals, for the whole trip or for a single country.
+- You pay 320 baht for dinner in Chiang Mai. You type the amount, tap **Food** and save. The app already knows you are in Thailand, already picked baht and already converted it to your home currency at the rate for that day.
+- Months later in Almaty you open the overview and see flights, accommodation, food and everything else as totals in your home currency, for the whole trip or for a single country.
 
 ## What the app includes
 
@@ -75,7 +75,7 @@ Nine months on the road through nine countries means nine currencies. Every one 
 - The **trip leg and currency follow the date**: an expense dated 5 December picks Thailand and Thai baht on its own
 - Any expense can use another currency, because flights and bookings are often charged in euro or dollars
 - Nine categories: flights, accommodation, food, local transport, activities, visas and insurance, shopping, health and other
-- A live euro preview while you type, plus the five most recent expenses under the form
+- A live preview in your home currency while you type, plus the five most recent expenses under the form
 - **Repeat in one tap**: each recent expense has a repeat button that adds it again dated today, with the leg and rate for the new day. An **Undo** link covers a slip of the thumb
 - **Swipe to delete**: swipe an expense to the left in the list to uncover a delete button. The swipe alone removes nothing
 
@@ -87,7 +87,9 @@ Nine months on the road through nine countries means nine currencies. Every one 
 - The spreadsheet export marks refunds and the voucher amount each booking used
 
 ### 💱 Currency conversion that never drifts
-- Eleven currencies: euro, dollar, Romanian leu, Thai baht, Vietnamese dong, Japanese yen, Chinese yuan, Uzbek som, Tajik somoni, Kyrgyz som and Kazakh tenge
+- **Your home currency**: pick the currency you think in during setup, such as euro, pound, dollar or yen. Every total, chart, share link and export uses it
+- Change it later on the Trip screen and every expense and voucher is converted at the rate of its own day. If a rate cannot be found for any day, nothing changes
+- Pay in any of the world's currencies. Each country suggests its own currency when you add a trip leg
 - The exchange rate is looked up **for the day of the expense** and saved with it, so old totals never shift when rates move
 - Three free rate sources are tried in turn and none of them needs a key
 - No signal or no rate? Type your own rate. You can switch back to the looked-up one at any time
@@ -96,7 +98,7 @@ Nine months on the road through nine countries means nine currencies. Every one 
 - Grouped by day with a total for each day
 - Filter by category and by country
 - Tap any expense to edit or delete it
-- Each row shows both the amount you paid and its value in euro
+- Each row shows both the amount you paid and its value in your home currency
 
 ### 💳 Overview in a card layout
 - A **silver card for the whole trip and one for each country**, each showing its local currency. Swipe between them and every number below follows the card in front
@@ -116,7 +118,7 @@ Nine months on the road through nine countries means nine currencies. Every one 
 - The current leg is highlighted and every leg shows what it has cost so far
 
 ### 📤 Spreadsheet export
-- One file with every expense: date, country, places, category, note, amount paid, currency, rate and amount in euro
+- One file with every expense: date, country, places, category, note, amount paid, currency, rate and amount in your home currency
 - Opens directly in Excel, Numbers and Google Sheets
 
 ### 🔗 Read-only share links

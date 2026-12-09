@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { expenses, legs } from "@/lib/db/schema";
 import { isIsoDate } from "@/lib/format";
 import { isCurrencyCode } from "@/lib/places";
+import { getHomeCurrency } from "@/lib/home-currency";
 import { fetchRate } from "@/lib/rates";
 import { voucherLeft } from "@/lib/vouchers";
 
@@ -19,6 +20,11 @@ export type ExpenseInput = {
   note: string;
   legId: string;
   rate: string;
+  /**
+   * The home currency the phone knew when the expense was queued offline. A typed
+   * rate is relative to it, so it is dropped if the home currency changed since.
+   */
+  home?: string;
   /** The voucher that paid for part or all of it, and how much it took in the voucher currency. */
   voucherId?: string;
   voucherAmount?: string;
@@ -77,24 +83,26 @@ export async function saveExpenseInput(input: ExpenseInput): Promise<SaveResult>
     }
   }
 
+  const home = await getHomeCurrency();
+  const typedRate = input.home && input.home !== home ? "" : input.rate;
   let rate: number | null;
-  if (currency === "EUR") {
+  if (currency === home) {
     rate = 1;
-  } else if (input.rate) {
-    rate = parseNumber(input.rate);
+  } else if (typedRate) {
+    rate = parseNumber(typedRate);
     if (!Number.isFinite(rate) || rate <= 0) return { error: "The exchange rate must be above zero." };
   } else {
-    rate = await fetchRate(currency, date);
+    rate = await fetchRate(currency, date, home);
     if (!rate) {
       return {
-        error: `Could not look up the ${currency} rate. Type how many ${currency} one euro buys.`,
+        error: `Could not look up the ${currency} rate. Type how many ${currency} one ${home} buys.`,
         retry: queued,
       };
     }
   }
 
-  const amountEur = Math.round((amount / rate) * 100) / 100;
-  if (amountEur >= 1e12) return { error: "That amount is too large." };
+  const amountHome = Math.round((amount / rate) * 100) / 100;
+  if (amountHome >= 1e13) return { error: "That amount is too large." };
 
   let voucherId: number | null = null;
   let voucherAmount: string | null = null;
@@ -120,8 +128,8 @@ export async function saveExpenseInput(input: ExpenseInput): Promise<SaveResult>
     category,
     note,
     legId,
-    rate: rate.toFixed(8),
-    amountEur: amountEur.toFixed(2),
+    rate: rate.toFixed(12),
+    amountHome: amountHome.toFixed(2),
     voucherId,
     voucherAmount,
   };

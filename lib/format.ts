@@ -1,17 +1,9 @@
-const euro = new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR" });
-const euroWhole = new Intl.NumberFormat("en-GB", {
-  style: "currency",
-  currency: "EUR",
-  maximumFractionDigits: 0,
-});
 const plain = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 });
 const compact = new Intl.NumberFormat("en-GB", {
   notation: "compact",
   maximumFractionDigits: 1,
 });
 
-export const formatEuro = (n: number) => euro.format(n);
-export const formatEuroWhole = (n: number) => euroWhole.format(n);
 export const formatAmount = (n: number, currency: string) => `${plain.format(n)} ${currency}`;
 export const formatCompact = (n: number) => compact.format(n);
 
@@ -46,3 +38,25 @@ export function daysBetween(start: string, end: string) {
   const ms = Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`);
   return Math.round(ms / 86_400_000) + 1;
 }
+
+const moneyFormats = new Map<string, Intl.NumberFormat>();
+
+function moneyFormat(currency: string, whole: boolean) {
+  const key = `${currency}|${whole}`;
+  let format = moneyFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat("en-GB", {
+      style: "currency",
+      currency,
+      // ¥ rather than JP¥: the app shows one home currency at a time.
+      currencyDisplay: "narrowSymbol",
+      ...(whole ? { maximumFractionDigits: 0, minimumFractionDigits: 0 } : {}),
+    });
+    moneyFormats.set(key, format);
+  }
+  return format;
+}
+
+/** An amount in the home currency, such as €12.50, £12.50 or ¥1,250. */
+export const formatMoney = (n: number, currency: string) => moneyFormat(currency, false).format(n);
+export const formatMoneyWhole = (n: number, currency: string) => moneyFormat(currency, true).format(n);

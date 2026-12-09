@@ -7,12 +7,13 @@ import { Hero, HeroButton, Panel, RoundAction } from "@/components/ui";
 import { CATEGORIES } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { expenses, legs } from "@/lib/db/schema";
-import { daysBetween, formatEuro, formatMonth, formatShortDate } from "@/lib/format";
+import { daysBetween, formatMoney, formatMonth, formatShortDate } from "@/lib/format";
+import { getHomeCurrency } from "@/lib/home-currency";
 import { CategoryIcon } from "@/lib/icons";
 import { currencyName } from "@/lib/places";
 import { getLegs, NO_LEG, serverToday } from "@/lib/queries";
 
-const total = sql<string>`coalesce(sum(${expenses.amountEur}), 0)`;
+const total = sql<string>`coalesce(sum(${expenses.amountHome}), 0)`;
 // A voucher refund lowers the totals but is not an expense of its own.
 const count = sql<number>`(count(*) filter (where ${expenses.kind} = 'expense'))::int`;
 const month = sql<string>`to_char(${expenses.date}, 'YYYY-MM')`;
@@ -53,10 +54,12 @@ export async function DashboardView({
   intro?: string;
   readOnly?: boolean;
 }) {
-  const [allLegs, byLeg] = await Promise.all([
+  const [allLegs, byLeg, home] = await Promise.all([
     getLegs(),
     db.select({ legId: expenses.legId, total, count }).from(expenses).groupBy(expenses.legId),
+    getHomeCurrency(),
   ]);
+  const money = (n: number) => formatMoney(n, home);
 
   const today = serverToday();
   const legTotals = new Map(byLeg.map((r) => [r.legId, { total: Number(r.total), count: r.count }]));
@@ -105,8 +108,8 @@ export async function DashboardView({
       href: hrefFor(""),
       label: "Whole trip",
       name: first && last ? `${formatShortDate(first.startDate)} to ${formatShortDate(last.endDate)}` : "Nomad Expenses",
-      mark: "EUR",
-      markCaption: "All amounts in euro",
+      mark: home,
+      markCaption: `All amounts in ${currencyName(home)}`,
     },
     ...countryNames.map((name) => {
       const own = legRows.filter((l) => l.country === name);
@@ -126,8 +129,8 @@ export async function DashboardView({
       href: hrefFor(NO_LEG),
       label: "Not tied to a leg",
       name: "Flights and bookings",
-      mark: "EUR",
-      markCaption: "Euro",
+      mark: home,
+      markCaption: currencyName(home),
     });
   }
   const activeIndex = Math.max(0, cards.findIndex((c) => c.key === scope));
@@ -238,12 +241,12 @@ export async function DashboardView({
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs text-muted">Spent so far</p>
-            <p className="tabular text-[32px] leading-tight font-semibold tracking-tight">{formatEuro(scopeTotal)}</p>
+            <p className="tabular text-[32px] leading-tight font-semibold tracking-tight">{money(scopeTotal)}</p>
           </div>
           {scopeElapsed > 0 && (
             <div className="text-right">
               <p className="text-xs text-muted">Per day</p>
-              <p className="tabular mt-1 font-semibold">{formatEuro(scopeTotal / scopeElapsed)}</p>
+              <p className="tabular mt-1 font-semibold">{money(scopeTotal / scopeElapsed)}</p>
             </div>
           )}
         </div>
@@ -278,7 +281,7 @@ export async function DashboardView({
                   key={s.key}
                   className="h-full rounded-full"
                   style={{ flexGrow: s.value, flexBasis: 0, minWidth: 6, background: s.shade }}
-                  title={`${s.label}: ${formatEuro(s.value)}`}
+                  title={`${s.label}: ${money(s.value)}`}
                 />
               ))}
             </div>
@@ -292,7 +295,7 @@ export async function DashboardView({
                     <span className="size-2 shrink-0 rounded-full" style={{ background: c.shade }} aria-hidden />
                     <span className="truncate">{c.label}</span>
                   </span>
-                  <span className="tabular text-sm font-semibold">{formatEuro(c.value)}</span>
+                  <span className="tabular text-sm font-semibold">{money(c.value)}</span>
                   <span className="tabular w-9 text-right text-xs text-muted">{pct(c.value, scopeTotal)}%</span>
                 </li>
               ))}
@@ -303,8 +306,9 @@ export async function DashboardView({
             <Panel id="month-heading" title="By month">
               <ColumnChart
                 items={monthItems}
-                label={`Spending in euro by month. ${monthItems
-                  .map((m) => `${m.label} ${formatEuro(m.value)}`)
+                currency={home}
+                label={`Spending in ${home} by month. ${monthItems
+                  .map((m) => `${m.label} ${money(m.value)}`)
                   .join(", ")}.`}
               />
             </Panel>
@@ -324,7 +328,7 @@ export async function DashboardView({
                         {c.flag}
                       </span>
                       <span className="min-w-0 flex-1 truncate text-sm">{c.label}</span>
-                      <span className="tabular text-sm font-semibold">{formatEuro(c.value)}</span>
+                      <span className="tabular text-sm font-semibold">{money(c.value)}</span>
                       <span className="tabular w-9 text-right text-xs text-muted">{pct(c.value, grandTotal)}%</span>
                     </Link>
                   </li>
@@ -346,10 +350,10 @@ export async function DashboardView({
                         </span>
                         <span className="tabular block text-xs text-muted">
                           {formatShortDate(l.startDate)} to {formatShortDate(l.endDate)}
-                          {l.elapsed > 0 && ` · ${formatEuro(l.total / l.elapsed)} per day`}
+                          {l.elapsed > 0 && ` · ${money(l.total / l.elapsed)} per day`}
                         </span>
                       </span>
-                      <span className="tabular text-sm font-semibold">{formatEuro(l.total)}</span>
+                      <span className="tabular text-sm font-semibold">{money(l.total)}</span>
                     </li>
                   ))}
               </ul>
