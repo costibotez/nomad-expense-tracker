@@ -14,16 +14,19 @@ const paid = {
 
 describe("isPaidCheckout", () => {
   it("accepts a completed and paid one-time payment", () => {
-    expect(isPaidCheckout(paid, undefined)).toBe(true);
-    expect(isPaidCheckout(paid, "plink_123")).toBe(true);
+    expect(isPaidCheckout(paid, [])).toBe(true);
+    expect(isPaidCheckout(paid, ["plink_123"])).toBe(true);
   });
   it("refuses anything that is not a paid one-time payment", () => {
-    expect(isPaidCheckout({ ...paid, mode: "subscription" }, undefined)).toBe(false);
-    expect(isPaidCheckout({ ...paid, status: "open" }, undefined)).toBe(false);
-    expect(isPaidCheckout({ ...paid, payment_status: "unpaid" }, undefined)).toBe(false);
+    expect(isPaidCheckout({ ...paid, mode: "subscription" }, [])).toBe(false);
+    expect(isPaidCheckout({ ...paid, status: "open" }, [])).toBe(false);
+    expect(isPaidCheckout({ ...paid, payment_status: "unpaid" }, [])).toBe(false);
+  });
+  it("accepts the full price and the founder Payment Links alike", () => {
+    expect(isPaidCheckout({ ...paid, payment_link: "plink_founder" }, ["plink_123", "plink_founder"])).toBe(true);
   });
   it("refuses a purchase through another Payment Link", () => {
-    expect(isPaidCheckout({ ...paid, payment_link: "plink_other" }, "plink_123")).toBe(false);
+    expect(isPaidCheckout({ ...paid, payment_link: "plink_other" }, ["plink_123"])).toBe(false);
   });
 });
 
@@ -58,6 +61,16 @@ describe("fetchPaidCheckout", () => {
     vi.stubEnv("STRIPE_PAYMENT_LINK_ID", "plink_123");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json(paid)));
     expect((await fetchPaidCheckout(paid.id))?.customer_details?.email).toBe("traveller@example.com");
+  });
+
+  it("accepts a purchase through the founder Payment Link", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_x");
+    vi.stubEnv("STRIPE_PAYMENT_LINK_ID", "plink_full");
+    vi.stubEnv("STRIPE_FOUNDER_LINK_ID", "plink_123");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(paid)));
+    expect(await fetchPaidCheckout(paid.id)).not.toBeNull();
+    vi.stubEnv("STRIPE_FOUNDER_LINK_ID", "plink_other");
+    expect(await fetchPaidCheckout(paid.id)).toBeNull();
   });
 
   it("returns null for an unknown session and throws when Stripe cannot be asked", async () => {

@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <a href="https://expenses.nomadwealth.app/app/signup"><strong>Use it hosted for €9, once</strong></a> ·
+  <a href="https://expenses.nomadwealth.app/app/signup"><strong>Use it hosted for €12 once, founder price</strong></a> ·
   <a href="https://www.nomadwealth.app/expenses">Product page</a>
 </p>
 
@@ -61,7 +61,7 @@ Nomad Expenses is the travel spending app in the [NomadWealth](https://www.nomad
 
 Two ways to use it, the same way the [Macros](https://macrosapp.site) app does it:
 
-- **Hosted**, at [expenses.nomadwealth.app](https://expenses.nomadwealth.app): a one-time payment of €9 and nothing to set up. No subscription, every update included and 14 days to ask for your money back.
+- **Hosted**, at [expenses.nomadwealth.app](https://expenses.nomadwealth.app): a one-time payment of €19, or €12 for the first 100 accounts, and nothing to set up. No subscription, every update included and 14 days to ask for your money back.
 - **Self-hosted**, for free: deploy it to your own Vercel and Neon with the button above. It needs no license key.
 
 ## Why Nomad Expenses exists
@@ -267,18 +267,24 @@ Environment variables:
 | `ACCOUNTS` | Leave unset for a personal copy. `1` turns on accounts with email and password, for the hosted service, see below |
 | `SESSION_SECRET` | Accounts only, required. A random string of at least 32 characters that signs sign-in cookies. Optional on a personal copy |
 | `STRIPE_SECRET_KEY` | Accounts only. A Stripe secret or restricted key that can read Checkout sessions |
-| `STRIPE_PAYMENT_LINK_URL` | Accounts only. The Payment Link people pay through |
-| `STRIPE_PAYMENT_LINK_ID` | Optional. The Payment Link id (`plink_...`). When set, only purchases through that link open an account |
+| `STRIPE_PAYMENT_LINK_URL` | Accounts only. The Payment Link at the full price |
+| `STRIPE_FOUNDER_LINK_URL` | Optional. The Payment Link at the founder price, used until the founder spots are gone |
+| `STRIPE_PAYMENT_LINK_ID` | Optional. The id (`plink_...`) of the full price link. When either id is set, only purchases through the listed links open an account |
+| `STRIPE_FOUNDER_LINK_ID` | Optional. The id of the founder price link |
+| `FOUNDER_SPOTS` | Optional. How many accounts get the founder price. Default `100` |
 | `SIGNUP_CODE` | Optional. A code that opens an account without paying, for people you invite |
-| `PRICE_LABEL` | Optional. The price shown on the site. Default `€9` |
+| `PRICE_LABEL` | Optional. The full price shown on the site. Default `€19` |
+| `FOUNDER_PRICE_LABEL` | Optional. The founder price shown on the site. Default `€12` |
 
 ### Selling hosted accounts
 
 The hosted service at expenses.nomadwealth.app runs with `ACCOUNTS=1`. It works like the Macros app:
 
-1. In Stripe, create a product with a **one-time** price (€9) and a **Payment Link** for it. Under "After payment", choose "Don't show confirmation page" and redirect to `https://your-domain/app/signup?checkout={CHECKOUT_SESSION_ID}`
-2. Set `ACCOUNTS=1`, `SESSION_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_PAYMENT_LINK_URL` and `STRIPE_PAYMENT_LINK_ID`, then redeploy
+1. In Stripe, create a product with two **one-time** prices, €19 and €12, and a **Payment Link** for each. On both links, under "After payment", choose "Don't show confirmation page" and redirect to `https://your-domain/app/signup?checkout={CHECKOUT_SESSION_ID}`. On the €12 link, turn on "Limit the number of payments" and set it to 100
+2. Set `ACCOUNTS=1`, `SESSION_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_PAYMENT_LINK_URL`, `STRIPE_PAYMENT_LINK_ID`, `STRIPE_FOUNDER_LINK_URL` and `STRIPE_FOUNDER_LINK_ID`, then redeploy
 3. A visitor taps **Create account**, pays on Stripe and comes back to the signup screen. The server asks Stripe whether that Checkout session is complete and paid, then lets them choose a password. Each purchase opens one account, and the checkout id is kept on the device until it has, so closing the tab after paying loses nothing
+
+While founder spots are left, the site offers €12 with €19 crossed out and counts down the spots. Every paid purchase takes one spot. Once they are gone the site switches to the €19 link by itself.
 
 Every row in the database belongs to an account and every query is filtered by it. A personal copy keeps signing in with `APP_PASSWORD` as user 1, and the migration gives everything already in its database to that user, so an upgrade changes nothing for it.
 

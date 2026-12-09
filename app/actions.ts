@@ -8,6 +8,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ACCOUNTS, isCorrectPassword, OWNER_ID, SESSION_COOKIE, sessionToken } from "@/lib/auth";
 import { SIGNUP_CODE } from "@/lib/billing";
+import { OFFER_TAG } from "@/lib/offer";
 import { CATEGORY_IDS } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { expenses, legs, purchases, settings, shareLinks, users, vouchers } from "@/lib/db/schema";
@@ -139,6 +140,8 @@ export async function createAccount(_prev: FormState, formData: FormData): Promi
     }
     throw error;
   }
+  // A purchase takes a founder spot: the next visitor sees the new count.
+  if (purchase) updateTag(OFFER_TAG);
   return enterApp(userId);
 }
 

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { paymentLinkIds } from "./billing";
+
 /**
  * One-time purchase through a Stripe Payment Link, the same way the Macros app
  * does it. The buyer pays on Stripe, Stripe sends them back to
@@ -22,12 +24,12 @@ export interface CheckoutSession {
 
 export const CHECKOUT_ID_PATTERN = /^cs_(test|live)_[A-Za-z0-9]{10,200}$/;
 
-/** True for a completed and paid one-time payment, from the expected Payment Link when one is set. */
-export function isPaidCheckout(session: CheckoutSession, expectedPaymentLink: string | undefined) {
+/** True for a completed and paid one-time payment, from one of the expected Payment Links when any are set. */
+export function isPaidCheckout(session: CheckoutSession, expectedPaymentLinks: string[]) {
   if (session.mode !== "payment") return false;
   if (session.status !== "complete" || session.payment_status !== "paid") return false;
   // Another product sold from the same Stripe account does not open an account here.
-  if (expectedPaymentLink && session.payment_link !== expectedPaymentLink) return false;
+  if (expectedPaymentLinks.length > 0 && !expectedPaymentLinks.includes(session.payment_link ?? "")) return false;
   return true;
 }
 
@@ -60,5 +62,5 @@ export async function fetchPaidCheckout(sessionId: string): Promise<CheckoutSess
   if (res.status === 404) return null;
   if (!res.ok) throw new PurchaseError("We could not confirm the payment. Try again in a moment.");
   const session = (await res.json()) as CheckoutSession;
-  return isPaidCheckout(session, process.env.STRIPE_PAYMENT_LINK_ID || undefined) ? session : null;
+  return isPaidCheckout(session, paymentLinkIds()) ? session : null;
 }

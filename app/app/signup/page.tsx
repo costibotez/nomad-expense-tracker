@@ -7,7 +7,8 @@ import { eq } from "drizzle-orm";
 import { FamilyMark } from "@/components/family-mark";
 import { RememberCheckout, SignupForm } from "@/components/signup-form";
 import { ACCOUNTS } from "@/lib/auth";
-import { BUY_URL, PRICE, SIGNUP_CODE } from "@/lib/billing";
+import { SIGNUP_CODE } from "@/lib/billing";
+import { getOffer } from "@/lib/offer";
 import { db } from "@/lib/db";
 import { purchases } from "@/lib/db/schema";
 import { routes } from "@/lib/routes";
@@ -17,9 +18,9 @@ export const metadata: Metadata = { title: "Create your account · Nomad Expense
 
 const INCLUDED = [
   "Every trip, leg and expense, with no limits",
+  "Works offline, with vouchers and your own home currency",
   "Rates for the day of each expense, in more than 160 currencies",
-  "Read-only share links and a spreadsheet export",
-  "Every update, with no renewal",
+  "Share links, a spreadsheet export and every future update",
 ];
 
 export default function SignupPage({ searchParams }: PageProps<"/app/signup">) {
@@ -105,17 +106,33 @@ async function SignupBody({ searchParams }: Pick<PageProps<"/app/signup">, "sear
     );
   }
 
+  const offer = await getOffer();
   return (
     <>
       <RememberCheckout id={null} state="none" />
       <Heading title="Create your account" text="One payment and the tracker is yours. No subscription and nothing to set up." />
-      {BUY_URL ? (
+      {offer.buyUrl ? (
         <div className="flex flex-col gap-5">
           <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
+            {offer.spots && (
+              <p className="mb-3 inline-flex rounded-full bg-brand px-3 py-1 text-xs font-semibold text-brand-ink">
+                Founder price · {offer.spots.left} of {offer.spots.total} left
+              </p>
+            )}
             <p className="flex items-baseline gap-2">
-              <span className="tabular text-[40px] leading-none font-semibold tracking-tight">{PRICE}</span>
+              <span className="tabular text-[40px] leading-none font-semibold tracking-tight">{offer.price}</span>
+              {offer.was && (
+                <s className="tabular text-lg text-hero-muted" aria-label={`instead of ${offer.was}`}>
+                  {offer.was}
+                </s>
+              )}
               <span className="text-sm text-hero-muted">once, for life</span>
             </p>
+            {offer.spots && (
+              <p className="mt-2 text-xs text-hero-muted">
+                The first {offer.spots.total} accounts pay {offer.price}. After that the price is {offer.was}.
+              </p>
+            )}
             <ul className="mt-4 flex flex-col gap-2.5 text-sm">
               {INCLUDED.map((line) => (
                 <li key={line} className="flex gap-2.5">
@@ -125,8 +142,8 @@ async function SignupBody({ searchParams }: Pick<PageProps<"/app/signup">, "sear
               ))}
             </ul>
           </div>
-          <a href={BUY_URL} className="press-deep flex min-h-14 items-center justify-center rounded-full bg-brand font-semibold text-brand-ink">
-            Pay {PRICE} and create account
+          <a href={offer.buyUrl} className="press-deep flex min-h-14 items-center justify-center rounded-full bg-brand font-semibold text-brand-ink">
+            Pay {offer.price} and create account
           </a>
           <p className="text-center text-xs leading-relaxed text-hero-muted">
             Secure payment by Stripe. After paying you come back here and choose your password. Not for you? Ask for a refund within 14 days.
@@ -136,7 +153,7 @@ async function SignupBody({ searchParams }: Pick<PageProps<"/app/signup">, "sear
         !SIGNUP_CODE && <p className="text-hero-muted">New accounts are not open on this server.</p>
       )}
       {SIGNUP_CODE && (
-        <details className="group" open={!BUY_URL}>
+        <details className="group" open={!offer.buyUrl}>
           <summary className="cursor-pointer text-center text-sm text-hero-muted underline underline-offset-4">
             I have an invite code
           </summary>
