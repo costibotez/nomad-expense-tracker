@@ -8,6 +8,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ACCOUNTS, isCorrectPassword, OWNER_ID, SESSION_COOKIE, sessionToken } from "@/lib/auth";
 import { SIGNUP_CODE } from "@/lib/billing";
+import { OFFER_TAG } from "@/lib/offer";
 import { CATEGORY_IDS } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { expenses, legs, purchases, settings, shareLinks, users, vouchers } from "@/lib/db/schema";
@@ -87,7 +88,13 @@ export async function createAccount(_prev: FormState, formData: FormData): Promi
   if (password.length < 10) return { error: "Choose a password of at least 10 characters.", email };
   if (password.length > 200) return { error: "That password is too long.", email };
 
-  let purchase: { id: string; email: string | null; amountTotal: number | null; currency: string | null } | null = null;
+  let purchase: {
+    id: string;
+    email: string | null;
+    amountTotal: number | null;
+    currency: string | null;
+    paymentLink: string | null;
+  } | null = null;
   if (checkoutId) {
     let session;
     try {
@@ -102,6 +109,7 @@ export async function createAccount(_prev: FormState, formData: FormData): Promi
       email: session.customer_details?.email?.toLowerCase() ?? null,
       amountTotal: session.amount_total ?? null,
       currency: session.currency ?? null,
+      paymentLink: session.payment_link ?? null,
     };
   } else if (!SIGNUP_CODE || code.length === 0 || code !== SIGNUP_CODE) {
     await slowDown();
@@ -139,6 +147,8 @@ export async function createAccount(_prev: FormState, formData: FormData): Promi
     }
     throw error;
   }
+  // A purchase takes a founder spot: the next visitor sees the new count.
+  if (purchase) updateTag(OFFER_TAG);
   return enterApp(userId);
 }
 

@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <a href="https://expenses.nomadwealth.app/app/signup"><strong>Use it hosted for €9, once</strong></a> ·
+  <a href="https://expenses.nomadwealth.app/app/signup"><strong>Use it hosted for €12 once, founder price</strong></a> ·
   <a href="https://www.nomadwealth.app/expenses">Product page</a>
 </p>
 
@@ -61,7 +61,7 @@ Nomad Expenses is the travel spending app in the [NomadWealth](https://www.nomad
 
 Two ways to use it, the same way the [Macros](https://macrosapp.site) app does it:
 
-- **Hosted**, at [expenses.nomadwealth.app](https://expenses.nomadwealth.app): a one-time payment of €9 and nothing to set up. No subscription, every update included and 14 days to ask for your money back.
+- **Hosted**, at [expenses.nomadwealth.app](https://expenses.nomadwealth.app): a one-time payment of €19, or €12 for the first 100 accounts, and nothing to set up. No subscription, every update included and 14 days to ask for your money back.
 - **Self-hosted**, for free: deploy it to your own Vercel and Neon with the button above. It needs no license key.
 
 ## Why Nomad Expenses exists
@@ -266,19 +266,33 @@ Environment variables:
 | `APP_PASSWORD` | The password you type to open the app. Changing it signs every device out |
 | `ACCOUNTS` | Leave unset for a personal copy. `1` turns on accounts with email and password, for the hosted service, see below |
 | `SESSION_SECRET` | Accounts only, required. A random string of at least 32 characters that signs sign-in cookies. Optional on a personal copy |
-| `STRIPE_SECRET_KEY` | Accounts only. A Stripe secret or restricted key that can read Checkout sessions |
-| `STRIPE_PAYMENT_LINK_URL` | Accounts only. The Payment Link people pay through |
-| `STRIPE_PAYMENT_LINK_ID` | Optional. The Payment Link id (`plink_...`). When set, only purchases through that link open an account |
+| `STRIPE_SECRET_KEY` | Accounts only. A Stripe secret or restricted key that can read Checkout sessions and Payment Links |
+| `STRIPE_PAYMENT_LINK_URL` | Accounts only. The Payment Link at the full price |
+| `STRIPE_FOUNDER_LINK_URL` | Optional. The Payment Link at the founder price, used until the founder spots are gone |
+| `STRIPE_PAYMENT_LINK_ID` | Optional. The id (`plink_...`) of the full price link. When either id is set, only purchases through the listed links open an account |
+| `STRIPE_FOUNDER_LINK_ID` | Optional. The id of the founder price link |
+| `STRIPE_WEBHOOK_SECRET` | Optional. The signing secret of the refund webhook, see below. Without it the webhook does not exist |
+| `CHECKOUT_LOCAL_CURRENCY` | Optional. `1` adds "Shown in your own currency at checkout" under the price. Set it only once Adaptive Pricing is on in Stripe |
+| `PRICES_INCLUDE_TAX` | Optional. `1` adds "Any sales tax included" under the price. Set it only once Stripe Tax collects tax inside the price |
+| `FOUNDER_SPOTS` | Optional. How many accounts get the founder price. Default `100` |
 | `SIGNUP_CODE` | Optional. A code that opens an account without paying, for people you invite |
-| `PRICE_LABEL` | Optional. The price shown on the site. Default `€9` |
+| `PRICE_LABEL` | Optional. The full price shown on the site. Default `€19` |
+| `FOUNDER_PRICE_LABEL` | Optional. The founder price shown on the site. Default `€12` |
 
 ### Selling hosted accounts
 
 The hosted service at expenses.nomadwealth.app runs with `ACCOUNTS=1`. It works like the Macros app:
 
-1. In Stripe, create a product with a **one-time** price (€9) and a **Payment Link** for it. Under "After payment", choose "Don't show confirmation page" and redirect to `https://your-domain/app/signup?checkout={CHECKOUT_SESSION_ID}`
-2. Set `ACCOUNTS=1`, `SESSION_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_PAYMENT_LINK_URL` and `STRIPE_PAYMENT_LINK_ID`, then redeploy
+1. In Stripe, create a product with two **one-time** prices, €19 and €12, and a **Payment Link** for each. On both links, under "After payment", choose "Don't show confirmation page" and redirect to `https://your-domain/app/signup?checkout={CHECKOUT_SESSION_ID}`. On the €12 link, turn on "Limit the number of payments" and set it to 100
+2. Set `ACCOUNTS=1`, `SESSION_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_PAYMENT_LINK_URL`, `STRIPE_PAYMENT_LINK_ID`, `STRIPE_FOUNDER_LINK_URL` and `STRIPE_FOUNDER_LINK_ID`, then redeploy
 3. A visitor taps **Create account**, pays on Stripe and comes back to the signup screen. The server asks Stripe whether that Checkout session is complete and paid, then lets them choose a password. Each purchase opens one account, and the checkout id is kept on the device until it has, so closing the tab after paying loses nothing
+
+While founder spots are left, the site offers €12 for the first 100 accounts, says €19 applies after that and counts down the spots. Stripe is the judge: the site reads the founder link from Stripe, takes the spots left from its payment limit and its count of payments, and switches to the €19 link as soon as Stripe closes the founder link. When Stripe cannot be reached it counts the purchases made through the founder link in its own database instead. `GET /api/offer` returns the same price and spots as JSON for other sites, such as the NomadWealth page, to show.
+
+4. Refunds. In Stripe, under Developers then Webhooks, add an endpoint at `https://your-domain/api/stripe/webhook` for the `charge.refunded` event and set its signing secret as `STRIPE_WEBHOOK_SECRET`. A full refund then closes the account and deletes its data, as the refund policy promises, and frees nothing on the founder link, since Stripe keeps counting refunded payments. A partial refund leaves the account open. The restricted key needs read access to Checkout sessions and Payment Links
+5. Currency and tax. Turn on Adaptive Pricing in Stripe (Settings, Payments) to show each buyer the price in their own currency, then set `CHECKOUT_LOCAL_CURRENCY=1`. Selling to consumers in the European Union and the United Kingdom can mean charging their local value added tax. Stripe Tax can calculate and collect it: register where you need to, set the prices as tax inclusive, then set `PRICES_INCLUDE_TAX=1`. Ask an accountant which registrations apply to you
+
+`npm run purchases` lists the accounts paid at each price, with totals, from the database.
 
 Every row in the database belongs to an account and every query is filtered by it. A personal copy keeps signing in with `APP_PASSWORD` as user 1, and the migration gives everything already in its database to that user, so an upgrade changes nothing for it.
 
@@ -290,6 +304,7 @@ Useful scripts:
 | `npm run dev` | Start the development server |
 | `npm run build` | Run migrations, then build for production |
 | `npm run db:migrate` | Apply migrations |
+| `npm run purchases` | Count paid accounts at the founder and the full price |
 | `npm run db:generate` | Create a migration after a schema change |
 | `npm run lint` | Check the code with ESLint |
 | `npm run typecheck` | Check the types |

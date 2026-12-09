@@ -146,8 +146,12 @@ export const purchases = pgTable("purchases", {
     .unique()
     .references(() => users.id, { onDelete: "cascade" }),
   email: text("email"),
+  // In the smallest unit of the currency: 1200 is €12.
   amountTotal: integer("amount_total"),
   currency: text("currency"),
+  // The Payment Link it went through, which tells founder and full price buyers apart.
+  // Null for purchases made before it was recorded.
+  paymentLink: text("payment_link"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
