@@ -6,13 +6,13 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { isCorrectPassword, isValidSession, SESSION_COOKIE, sessionToken } from "@/lib/auth";
-import { CATEGORY_IDS } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { DEMO_MODE, DEMO_NOTICE } from "@/lib/demo";
 import { expenses, legs, settings, shareLinks } from "@/lib/db/schema";
 import { isIsoDate } from "@/lib/format";
 import { countryByCode, isCurrencyCode } from "@/lib/places";
 import { fetchRate } from "@/lib/rates";
+import { saveExpenseInput } from "@/lib/save-expense";
 import sampleTrip from "@/lib/sample-trip.json";
 
 export type FormState = { error?: string } | undefined;
@@ -27,13 +27,6 @@ async function requireSession() {
 function text(formData: FormData, key: string) {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
-}
-
-/** Accepts both 12.50 and 12,50 and ignores spaces used as thousands separators. */
-function parseNumber(raw: string) {
-  const cleaned = raw.replace(/\s/g, "").replace(",", ".");
-  if (!/^\d+(\.\d+)?$/.test(cleaned)) return NaN;
-  return Number(cleaned);
 }
 
 /** In the live demo an action that would change data sends the visitor back with a notice. */
@@ -112,76 +105,21 @@ export async function saveExpense(_prev: FormState, formData: FormData): Promise
   await requireSession();
   if (DEMO_MODE) return { error: DEMO_NOTICE };
 
-  const idRaw = text(formData, "id");
-  const id = idRaw ? Number(idRaw) : null;
-  const amount = parseNumber(text(formData, "amount"));
-  const currency = text(formData, "currency");
-  const category = text(formData, "category");
-  const date = text(formData, "date");
-  const note = text(formData, "note").slice(0, 300);
-  const legRaw = text(formData, "legId");
-  const rateRaw = text(formData, "rate");
-
-  if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter an amount above zero." };
-  if (amount >= 1e13) return { error: "That amount is too large." };
-  if (!isCurrencyCode(currency)) return { error: "Choose a currency." };
-  if (!CATEGORY_IDS.includes(category)) return { error: "Choose a category." };
-  if (!isIsoDate(date)) return { error: "Choose a valid date." };
-  if (id !== null && !Number.isInteger(id)) return { error: "Unknown expense." };
-
-  let legId: number | null = null;
-  if (legRaw) {
-    legId = Number(legRaw);
-    const [leg] = Number.isInteger(legId)
-      ? await db.select({ id: legs.id }).from(legs).where(eq(legs.id, legId))
-      : [];
-    if (!leg) return { error: "Choose a valid trip leg." };
-  }
-
-  let rate: number | null;
-  if (currency === "EUR") {
-    rate = 1;
-  } else if (rateRaw) {
-    rate = parseNumber(rateRaw);
-    if (!Number.isFinite(rate) || rate <= 0) return { error: "The exchange rate must be above zero." };
-  } else {
-    rate = await fetchRate(currency, date);
-    if (!rate) {
-      return {
-        error: `Could not look up the ${currency} rate. Type how many ${currency} one euro buys.`,
-      };
-    }
-  }
-
-  const amountEur = Math.round((amount / rate) * 100) / 100;
-  if (amountEur >= 1e12) return { error: "That amount is too large." };
-
-  const values = {
-    date,
-    amount: amount.toFixed(2),
-    currency,
-    category,
-    note,
-    legId,
-    rate: rate.toFixed(8),
-    amountEur: amountEur.toFixed(2),
-  };
-
-  let savedId = id;
-  if (id === null) {
-    const [row] = await db.insert(expenses).values(values).returning({ id: expenses.id });
-    savedId = row.id;
-  } else {
-    const updated = await db
-      .update(expenses)
-      .set(values)
-      .where(eq(expenses.id, id))
-      .returning({ id: expenses.id });
-    if (updated.length === 0) return { error: "This expense no longer exists." };
-  }
+  const id = text(formData, "id");
+  const result = await saveExpenseInput({
+    id,
+    amount: text(formData, "amount"),
+    currency: text(formData, "currency"),
+    category: text(formData, "category"),
+    date: text(formData, "date"),
+    note: text(formData, "note"),
+    legId: text(formData, "legId"),
+    rate: text(formData, "rate"),
+  });
+  if ("error" in result) return { error: result.error };
 
   revalidatePath("/", "layout");
-  redirect(id === null ? `/?saved=${savedId}` : "/expenses");
+  redirect(id ? "/expenses" : `/?saved=${result.id}`);
 }
 
 /**

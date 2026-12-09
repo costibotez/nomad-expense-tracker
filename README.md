@@ -131,6 +131,14 @@ Nine months on the road through nine countries means nine currencies. Every one 
 - A monochrome card design with line icons, built to look at home next to a banking app
 - One accent: the NomadWealth orange marks the main button, the current trip leg and the progress bar. Amounts are set in Geist Mono
 
+### 📶 Works offline
+- Open the app once while online and the Add screen keeps working without a connection, in the Fann Mountains or on a long flight
+- An expense logged offline is kept on the phone and listed under **Waiting to sync**. A pill above the navigation shows how many are waiting
+- Once the connection returns they are sent on their own, oldest first. An expense sent twice is still saved once
+- Leave the rate empty offline and it is looked up for the expense's own date when it syncs. A typed rate is kept as it is
+- Overview, Expenses and Trip show the last copy you opened. Editing a saved expense needs a connection
+- Signing out clears the saved screens from the phone
+
 ## ⚡ Quick start (under 5 minutes)
 
 The fast way: press [Deploy with Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fcostibotez%2Fnomad-expense-tracker&project-name=nomad-expenses&repository-name=nomad-expenses&env=APP_PASSWORD&envDescription=The%20password%20you%20type%20to%20open%20the%20app.%20Choose%20a%20long%20one.&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%7D%5D). Vercel copies the repository, adds a Neon Postgres database and asks for `APP_PASSWORD`. Then continue at step 5.
@@ -166,7 +174,6 @@ This is the sample trip. It is never loaded on its own. The walkthrough offers i
 
 ## Roadmap
 
-- Offline entry that syncs when a connection returns, for the Fann Mountains and Song-Kul
 - Budgets per leg and per category with the remaining amount
 - Receipt photos attached to an expense
 

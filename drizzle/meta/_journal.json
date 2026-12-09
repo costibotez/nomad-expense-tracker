@@ -22,6 +22,13 @@
       "when": 1794333172153,
       "tag": "0002_setup_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796807011221,
+      "tag": "0003_offline_client_id",
+      "breakpoints": true
     }
   ]
 }

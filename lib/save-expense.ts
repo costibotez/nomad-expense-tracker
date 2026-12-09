@@ -1,0 +1,121 @@
+import "server-only";
+
+import { eq } from "drizzle-orm";
+import { CATEGORY_IDS } from "@/lib/constants";
+import { db } from "@/lib/db";
+import { expenses, legs } from "@/lib/db/schema";
+import { isIsoDate } from "@/lib/format";
+import { isCurrencyCode } from "@/lib/places";
+import { fetchRate } from "@/lib/rates";
+
+/** What the form sends, as plain strings. Empty strings mean "not given". */
+export type ExpenseInput = {
+  id?: string;
+  amount: string;
+  currency: string;
+  category: string;
+  date: string;
+  note: string;
+  legId: string;
+  rate: string;
+  /** Set only for an expense that was logged offline and is synced later. */
+  clientId?: string;
+};
+
+/**
+ * `retry` marks a failure that may pass later, such as a rate service that
+ * did not answer. A queued expense stays in the queue for those.
+ */
+export type SaveResult = { id: number } | { error: string; retry?: boolean };
+
+/** Accepts both 12.50 and 12,50 and ignores spaces used as thousands separators. */
+export function parseNumber(raw: string) {
+  const cleaned = raw.replace(/\s/g, "").replace(",", ".");
+  if (!/^\d+(\.\d+)?$/.test(cleaned)) return NaN;
+  return Number(cleaned);
+}
+
+const CLIENT_ID = /^[A-Za-z0-9-]{8,64}$/;
+
+/** Checks an expense, finds its rate when none was typed and saves it. */
+export async function saveExpenseInput(input: ExpenseInput): Promise<SaveResult> {
+  const id = input.id ? Number(input.id) : null;
+  const amount = parseNumber(input.amount);
+  const { currency, category, date } = input;
+  const note = input.note.slice(0, 300);
+  const clientId = input.clientId || null;
+  const queued = clientId !== null;
+
+  if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter an amount above zero." };
+  if (amount >= 1e13) return { error: "That amount is too large." };
+  if (!isCurrencyCode(currency)) return { error: "Choose a currency." };
+  if (!CATEGORY_IDS.includes(category)) return { error: "Choose a category." };
+  if (!isIsoDate(date)) return { error: "Choose a valid date." };
+  if (id !== null && !Number.isInteger(id)) return { error: "Unknown expense." };
+  if (clientId !== null && (id !== null || !CLIENT_ID.test(clientId))) return { error: "Unknown expense." };
+
+  if (clientId !== null) {
+    // A sync whose answer was lost on the way is sent again. It must not add the expense twice.
+    const [existing] = await db.select({ id: expenses.id }).from(expenses).where(eq(expenses.clientId, clientId));
+    if (existing) return { id: existing.id };
+  }
+
+  let legId: number | null = null;
+  if (input.legId) {
+    legId = Number(input.legId);
+    const [leg] = Number.isInteger(legId)
+      ? await db.select({ id: legs.id }).from(legs).where(eq(legs.id, legId))
+      : [];
+    if (!leg) {
+      // A leg deleted while the phone was offline leaves the expense untied, like any other expense of a deleted leg.
+      if (!queued) return { error: "Choose a valid trip leg." };
+      legId = null;
+    }
+  }
+
+  let rate: number | null;
+  if (currency === "EUR") {
+    rate = 1;
+  } else if (input.rate) {
+    rate = parseNumber(input.rate);
+    if (!Number.isFinite(rate) || rate <= 0) return { error: "The exchange rate must be above zero." };
+  } else {
+    rate = await fetchRate(currency, date);
+    if (!rate) {
+      return {
+        error: `Could not look up the ${currency} rate. Type how many ${currency} one euro buys.`,
+        retry: queued,
+      };
+    }
+  }
+
+  const amountEur = Math.round((amount / rate) * 100) / 100;
+  if (amountEur >= 1e12) return { error: "That amount is too large." };
+
+  const values = {
+    date,
+    amount: amount.toFixed(2),
+    currency,
+    category,
+    note,
+    legId,
+    rate: rate.toFixed(8),
+    amountEur: amountEur.toFixed(2),
+  };
+
+  if (id === null) {
+    const [row] = await db
+      .insert(expenses)
+      .values({ ...values, clientId })
+      .onConflictDoNothing({ target: expenses.clientId })
+      .returning({ id: expenses.id });
+    if (row) return { id: row.id };
+    // Two syncs of the same expense ran at once and the other one saved it.
+    const [existing] = await db.select({ id: expenses.id }).from(expenses).where(eq(expenses.clientId, clientId!));
+    return existing ? { id: existing.id } : { error: "Could not save the expense.", retry: true };
+  }
+
+  const updated = await db.update(expenses).set(values).where(eq(expenses.id, id)).returning({ id: expenses.id });
+  if (updated.length === 0) return { error: "This expense no longer exists." };
+  return { id };
+}

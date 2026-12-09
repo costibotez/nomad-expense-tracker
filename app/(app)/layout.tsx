@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { DemoBanner } from "@/components/demo-banner";
 import { Nav } from "@/components/nav";
+import { OfflineSync } from "@/components/offline-sync";
 import { DEMO_MODE } from "@/lib/demo";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -17,6 +18,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <Suspense>
         <Nav />
       </Suspense>
+      {/* The live demo saves nothing, so it has nothing to keep offline either. */}
+      {!DEMO_MODE && <OfflineSync serviceWorker={process.env.NODE_ENV === "production"} />}
     </>
   );
 }

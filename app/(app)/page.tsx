@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { ExpenseForm } from "@/components/expense-form";
 import { ExpenseRow } from "@/components/expense-row";
+import { PendingExpenses } from "@/components/pending-expenses";
 import { RepeatButton } from "@/components/repeat-button";
 import { deleteExpense } from "@/app/actions";
 import { categoryOf } from "@/lib/constants";
@@ -43,6 +44,8 @@ export default async function AddPage({ searchParams }: PageProps<"/">) {
           )}
         </div>
       )}
+
+      <PendingExpenses />
 
       {recent.length > 0 && (
         <section aria-labelledby="recent-heading">

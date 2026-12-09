@@ -1,11 +1,13 @@
 "use client";
 
 import { useActionState, useEffect, useState, useSyncExternalStore } from "react";
-import { saveExpense } from "@/app/actions";
+import { saveExpense, type FormState } from "@/app/actions";
+import { useOnline } from "@/components/offline-sync";
 import { Hero } from "@/components/ui";
 import { CategoryIcon } from "@/lib/icons";
 import { CATEGORIES, CURRENCIES } from "@/lib/constants";
-import { formatEuro, formatShortDate } from "@/lib/format";
+import { formatEuro, formatShortDate, isIsoDate } from "@/lib/format";
+import { enqueueExpense, isNetworkError } from "@/lib/offline-queue";
 
 export type FormLeg = {
   id: number;
@@ -48,6 +50,13 @@ function trimRate(rate: number) {
 
 type Lookup = { key: string; rate: number | null };
 
+type State = FormState | { queued: true };
+
+const field = (formData: FormData, key: string) => {
+  const value = formData.get(key);
+  return typeof value === "string" ? value.trim() : "";
+};
+
 export function ExpenseForm({
   legs,
   expense,
@@ -61,7 +70,6 @@ export function ExpenseForm({
   title: string;
   headerAction?: React.ReactNode;
 }) {
-  const [state, action, pending] = useActionState(saveExpense, undefined);
 
   // The phone knows the local calendar date, the server only knows its own.
   const today = useSyncExternalStore(subscribeNever, localToday, () => serverToday);
@@ -79,6 +87,53 @@ export function ExpenseForm({
     expense && expense.currency !== "EUR" ? trimRate(Number(expense.rate)) : null,
   );
   const [lookup, setLookup] = useState<Lookup | null>(null);
+
+  const online = useOnline();
+
+  /**
+   * Without a connection a new expense is kept on the phone and sent later.
+   * The server checks it again then, so this only catches the obvious slips.
+   */
+  function keepOnPhone(formData: FormData): State {
+    const amountText = field(formData, "amount");
+    const date = field(formData, "date");
+    const category = field(formData, "category");
+    if (!(parseNumber(amountText) > 0)) return { error: "Enter an amount above zero." };
+    if (!category) return { error: "Choose a category." };
+    if (!isIsoDate(date)) return { error: "Choose a valid date." };
+    enqueueExpense({
+      amount: amountText,
+      currency: field(formData, "currency"),
+      category,
+      date,
+      note: field(formData, "note").slice(0, 300),
+      legId: field(formData, "legId"),
+      rate: field(formData, "currency") === "EUR" ? "" : field(formData, "rate"),
+    });
+    // A clean form for the next expense, as after an online save.
+    setAmount("");
+    setCategory("");
+    setNote("");
+    setDateChoice(null);
+    setLegChoice(undefined);
+    setCurrencyChoice(null);
+    setRateChoice(null);
+    return { queued: true };
+  }
+
+  const [state, action, pending] = useActionState(async (prev: State, formData: FormData): Promise<State> => {
+    if (!navigator.onLine) {
+      if (expense) return { error: "You are offline. Changes to a saved expense need a connection." };
+      return keepOnPhone(formData);
+    }
+    try {
+      return await saveExpense(prev && "queued" in prev ? undefined : prev, formData);
+    } catch (error) {
+      // The phone thought it was online, but the request never reached the server.
+      if (!expense && isNetworkError(error)) return keepOnPhone(formData);
+      throw error;
+    }
+  }, undefined);
 
   const date = dateChoice ?? today;
   const legByDate = legs.find((l) => l.startDate <= date && date <= l.endDate) ?? null;
@@ -105,7 +160,7 @@ export function ExpenseForm({
         if ((error as Error).name !== "AbortError") setLookup({ key: lookupKey, rate: null });
       });
     return () => controller.abort();
-  }, [lookupKey, needsLookup]);
+  }, [lookupKey, needsLookup, online]); // Going back online looks the rate up again.
 
   const lookupDone = lookup?.key === lookupKey;
   const lookedUpRate = lookupDone ? lookup.rate : null;
@@ -119,6 +174,7 @@ export function ExpenseForm({
   let rateHint = "";
   if (currency !== "EUR") {
     if (rateChoice !== null) rateHint = "Your own rate";
+    else if (!online && !lookedUpRate) rateHint = "Offline. Leave it empty to look it up when it syncs";
     else if (!lookupDone) rateHint = "Looking up the rate";
     else if (lookedUpRate) rateHint = `Rate for ${formatShortDate(date)}`;
     else rateHint = "No rate found, type it in";
@@ -280,7 +336,13 @@ export function ExpenseForm({
 
       </div>
 
-      {state?.error && (
+      {state && "queued" in state && (
+        <p role="status" className="card px-5 py-3 text-sm">
+          Saved on this phone. It is added to your expenses when you are back online.
+        </p>
+      )}
+
+      {state && "error" in state && state.error && (
         <p role="alert" className="px-1 text-sm text-danger">
           {state.error}
         </p>
@@ -291,7 +353,7 @@ export function ExpenseForm({
         disabled={pending}
         className="min-h-14 rounded-full bg-brand text-base font-semibold text-brand-ink disabled:opacity-60"
       >
-        {pending ? "Saving" : expense ? "Save changes" : "Add expense"}
+        {pending ? "Saving" : expense ? "Save changes" : online ? "Add expense" : "Save on this phone"}
       </button>
     </form>
   );

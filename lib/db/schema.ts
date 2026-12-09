@@ -25,6 +25,8 @@ export const expenses = pgTable(
     rate: numeric("rate", { precision: 20, scale: 8 }).notNull(),
     amountEur: numeric("amount_eur", { precision: 14, scale: 2 }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // Set by the phone for an expense logged offline, so a sync that is sent twice adds it once.
+    clientId: text("client_id").unique(),
   },
   (t) => [index("expenses_date_idx").on(t.date), index("expenses_leg_idx").on(t.legId)],
 );
