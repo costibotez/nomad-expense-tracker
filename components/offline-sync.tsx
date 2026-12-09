@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import { getQueue, getServerQueue, subscribeQueue, syncQueue } from "@/lib/offline-queue";
+import { routes } from "@/lib/routes";
 
 function subscribeOnline(listener: () => void) {
   window.addEventListener("online", listener);
@@ -45,7 +46,7 @@ export function OfflineSync({ serviceWorker }: { serviceWorker: boolean }) {
       .then(async () => {
         const ready = await navigator.serviceWorker.ready;
         // Keep the Add screen ready for the next time there is no network.
-        ready.active?.postMessage({ type: "warm", urls: ["/"] });
+        ready.active?.postMessage({ type: "warm", urls: [routes.app] });
       })
       .catch(() => {
         // Without a service worker the app still works online.
@@ -82,7 +83,7 @@ export function OfflineSync({ serviceWorker }: { serviceWorker: boolean }) {
   } else if (refused > 0) message = `${refused} not synced. Tap to review`;
   else message = "Offline. New expenses are kept on this phone";
 
-  const href = signedOut ? "/login" : "/";
+  const href = signedOut ? routes.login : routes.app;
   const Icon = online ? RefreshCw : CloudOff;
 
   return (

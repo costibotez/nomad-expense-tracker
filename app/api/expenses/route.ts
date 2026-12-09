@@ -1,7 +1,9 @@
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { DEMO_MODE, DEMO_NOTICE } from "@/lib/demo";
+import { SESSION_COOKIE, sessionUserId } from "@/lib/auth";
+import { userTag } from "@/lib/queries";
+import { routes } from "@/lib/routes";
 import { saveExpenseInput } from "@/lib/save-expense";
 
 const field = (body: Record<string, unknown>, key: string) => {
@@ -12,11 +14,11 @@ const field = (body: Record<string, unknown>, key: string) => {
 
 /**
  * Receives an expense that was logged offline and queued on the phone.
- * The proxy answers 401 for a signed out visitor before this runs.
- * 201 saved, 422 refused for good, 503 try again later.
+ * 201 saved, 401 signed out, 422 refused for good, 503 try again later.
  */
 export async function POST(request: NextRequest) {
-  if (DEMO_MODE) return NextResponse.json({ error: DEMO_NOTICE }, { status: 422 });
+  const userId = sessionUserId(request.cookies.get(SESSION_COOKIE)?.value);
+  if (userId === null) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
 
   let body: Record<string, unknown>;
   try {
@@ -30,7 +32,7 @@ export async function POST(request: NextRequest) {
   const clientId = field(body, "clientId");
   if (!clientId) return NextResponse.json({ error: "Bad request" }, { status: 400 });
 
-  const result = await saveExpenseInput({
+  const result = await saveExpenseInput(userId, {
     clientId,
     amount: field(body, "amount"),
     currency: field(body, "currency"),
@@ -47,6 +49,7 @@ export async function POST(request: NextRequest) {
   if ("error" in result) {
     return NextResponse.json({ error: result.error }, { status: result.retry ? 503 : 422 });
   }
-  revalidatePath("/", "layout");
+  revalidateTag(userTag(userId), { expire: 0 });
+  revalidatePath(routes.app, "layout");
   return NextResponse.json({ id: result.id }, { status: 201 });
 }

@@ -1,3 +1,4 @@
+import { routes } from "@/lib/routes";
 import { Ticket } from "lucide-react";
 import Link from "next/link";
 import { categoryOf } from "@/lib/constants";
@@ -29,11 +30,12 @@ export function ExpenseRow({ expense, detail, home }: { expense: RowExpense; det
       ? `${formatAmount(Number(expense.voucherAmount), expense.voucherCurrency)} from voucher`
       : null;
   const secondary = [detail, expense.note || null, voucherUse].filter(Boolean).join(" · ");
-  const href = refund && expense.voucherId ? `/vouchers/${expense.voucherId}` : `/expenses/${expense.id}`;
+  const href =
+    refund && expense.voucherId ? `${routes.vouchers}/${expense.voucherId}` : `${routes.expenses}/${expense.id}`;
   return (
     <Link
       href={href}
-      className="flex min-h-16 items-center gap-3 px-4 py-2.5"
+      className="press flex min-h-16 items-center gap-3 px-4 py-2.5"
       aria-label={`${refund ? "Open voucher" : "Edit"} ${category.label} ${formatMoney(Number(expense.amountHome), home)}`}
     >
       <span

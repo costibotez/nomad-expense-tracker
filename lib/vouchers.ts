@@ -20,7 +20,7 @@ export type VoucherBalance = {
 };
 
 /** Every voucher with what is left on it, the ones that expire first at the top. */
-export async function voucherBalances(): Promise<VoucherBalance[]> {
+export async function voucherBalances(userId: number): Promise<VoucherBalance[]> {
   const rows = await db
     .select({
       id: vouchers.id,
@@ -35,6 +35,7 @@ export async function voucherBalances(): Promise<VoucherBalance[]> {
     })
     .from(vouchers)
     .leftJoin(expenses, eq(expenses.voucherId, vouchers.id))
+    .where(eq(vouchers.userId, userId))
     .groupBy(vouchers.id)
     .orderBy(sql`${vouchers.expiresOn} asc nulls last`, asc(vouchers.issuedOn), asc(vouchers.id));
   return rows.map((r) => {
@@ -51,8 +52,11 @@ export async function voucherBalances(): Promise<VoucherBalance[]> {
 }
 
 /** What is left on a voucher, leaving out what one expense already took from it. */
-export async function voucherLeft(voucherId: number, exceptExpenseId: number | null) {
-  const [voucher] = await db.select().from(vouchers).where(eq(vouchers.id, voucherId));
+export async function voucherLeft(userId: number, voucherId: number, exceptExpenseId: number | null) {
+  const [voucher] = await db
+    .select()
+    .from(vouchers)
+    .where(and(eq(vouchers.id, voucherId), eq(vouchers.userId, userId)));
   if (!voucher) return null;
   const others = exceptExpenseId === null
     ? and(eq(expenses.voucherId, voucherId), eq(expenses.kind, "expense"))
@@ -70,10 +74,18 @@ export type FormVoucher = { id: number; issuer: string; currency: string; left: 
  * Vouchers a booking can still use: not expired and with something left.
  * When editing an expense, its own voucher stays in the list with what it took added back.
  */
-export async function usableVouchers(today: string, keepId: number | null = null, expenseId: number | null = null) {
-  const all = await voucherBalances();
+export async function usableVouchers(
+  userId: number,
+  today: string,
+  keepId: number | null = null,
+  expenseId: number | null = null,
+) {
+  const all = await voucherBalances(userId);
   const own = keepId !== null && expenseId !== null
-    ? await db.select({ amount: expenses.voucherAmount }).from(expenses).where(eq(expenses.id, expenseId))
+    ? await db
+        .select({ amount: expenses.voucherAmount })
+        .from(expenses)
+        .where(and(eq(expenses.id, expenseId), eq(expenses.userId, userId)))
     : [];
   const giveBack = Number(own[0]?.amount ?? 0);
   return all

@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <a href="https://expenses.nomadwealth.app"><strong>Try the live demo</strong></a> ·
+  <a href="https://expenses.nomadwealth.app/app/signup"><strong>Use it hosted for €9, once</strong></a> ·
   <a href="https://www.nomadwealth.app/expenses">Product page</a>
 </p>
 
@@ -59,7 +59,10 @@
 
 Nomad Expenses is the travel spending app in the [NomadWealth](https://www.nomadwealth.app) family. NomadWealth is a self hosted cockpit for your whole net worth. Nomad Expenses is the small app you open ten times a day on the road. Both follow the same rule: the app runs on your own Vercel, the data lives in your own database and nobody else can see it.
 
-Nomad Expenses is free and needs no license key.
+Two ways to use it, the same way the [Macros](https://macrosapp.site) app does it:
+
+- **Hosted**, at [expenses.nomadwealth.app](https://expenses.nomadwealth.app): a one-time payment of €9 and nothing to set up. No subscription, every update included and 14 days to ask for your money back.
+- **Self-hosted**, for free: deploy it to your own Vercel and Neon with the button above. It needs no license key.
 
 ## Why Nomad Expenses exists
 
@@ -131,7 +134,7 @@ Nine months on the road through nine countries means nine currencies. Every one 
 - **One password** protects every page and every data route. The only exception is a share link you created yourself
 - Your data lives in your own Postgres database and nowhere else
 - No analytics, no trackers and no third party accounts. The only outside requests are the exchange rate lookups, which carry a currency and a date and nothing about you
-- Search engines are told not to index the site
+- Search engines can index the public landing page; the tracker and share views request no indexing
 - The NomadWealth links in the app are plain links. Nothing is sent to NomadWealth unless you tap one
 
 ### 📱 Feels like an app
@@ -223,27 +226,33 @@ npm run dev
 - **Exchange rates** come from the fawazahmed0 currency data set, first through jsDelivr and then through Cloudflare Pages, with open.er-api.com as the last fallback. See `lib/rates.ts`.
 
 ```
-proxy.ts               Password gate in front of every page and data route
+proxy.ts               Sign-in gate for the tracker and data routes
 app/
-  (app)/               Add, Expenses, Overview and Trip screens
+  page.tsx             Public landing page
+  app/(shell)/         Add, Expenses, Overview and Trip screens
   share/[token]/       Public read-only totals behind a share link
-  login/               Sign-in page
-  setup/               First run walkthrough: your name and your first trip leg
+  app/login/           Sign-in page: email and password, or the one APP_PASSWORD
+  app/signup/          Paid signup: Stripe Payment Link, then choose a password
+  app/setup/           First run walkthrough: your name and your first trip leg
   api/rate/            Rate lookup used by the expense form
   api/export/          Spreadsheet export
-  actions.ts           Server actions: sign in, expenses, legs and share links
+  actions.ts           Server actions: sign in, accounts, expenses, legs and share links
 components/            Card layout pieces, card carousel, expense form, overview, charts, navigation
 lib/
+  routes.ts            Shared tracker routes
   db/                  Drizzle schema and database client
   rates.ts             Exchange rate lookup with three sources
   constants.ts         Categories and currencies
   format.ts            Money and date formatting
   sample-trip.json     The sample trip offered in the walkthrough
   brand.ts             Product names and the link to NomadWealth
-  demo.ts              The demo mode switch
+  auth.ts              Signed session cookies and the two modes
+  session.ts           requireUser(): the signed-in account, for every page and action
+  password.ts          scrypt password hashing
+  stripe.ts            Confirms a Checkout session with Stripe
+  billing.ts           The price and the buy link
 scripts/
   migrate.mjs          Migrations
-  demo-seed.mjs        Sample trip and expenses for the live demo
 drizzle/               Generated SQL migrations
 docs/                  Banner and screenshots for this page
 ```
@@ -255,18 +264,24 @@ Environment variables:
 | `DATABASE_URL` | Postgres connection string. The Neon integration on Vercel sets it |
 | `DATABASE_URL_UNPOOLED` | Optional direct connection, preferred for migrations when present |
 | `APP_PASSWORD` | The password you type to open the app. Changing it signs every device out |
-| `DEMO_MODE` | Leave this unset. `1` turns the deployment into a public demo, see below |
+| `ACCOUNTS` | Leave unset for a personal copy. `1` turns on accounts with email and password, for the hosted service, see below |
+| `SESSION_SECRET` | Accounts only, required. A random string of at least 32 characters that signs sign-in cookies. Optional on a personal copy |
+| `STRIPE_SECRET_KEY` | Accounts only. A Stripe secret or restricted key that can read Checkout sessions |
+| `STRIPE_PAYMENT_LINK_URL` | Accounts only. The Payment Link people pay through |
+| `STRIPE_PAYMENT_LINK_ID` | Optional. The Payment Link id (`plink_...`). When set, only purchases through that link open an account |
+| `SIGNUP_CODE` | Optional. A code that opens an account without paying, for people you invite |
+| `PRICE_LABEL` | Optional. The price shown on the site. Default `€9` |
 
-### Demo mode
+### Selling hosted accounts
 
-The live demo at [expenses.nomadwealth.app](https://expenses.nomadwealth.app) is this same code with `DEMO_MODE=1`. In demo mode:
+The hosted service at expenses.nomadwealth.app runs with `ACCOUNTS=1`. It works like the Macros app:
 
-- There is **no password**. Anyone can open every screen
-- The build fills an **empty** database with the sample trip and invented expenses. A database that already has data is left alone
-- **Nothing can be changed.** Every action that would add, edit or delete data is refused with a notice
-- Search engines may index the site
+1. In Stripe, create a product with a **one-time** price (€9) and a **Payment Link** for it. Under "After payment", choose "Don't show confirmation page" and redirect to `https://your-domain/app/signup?checkout={CHECKOUT_SESSION_ID}`
+2. Set `ACCOUNTS=1`, `SESSION_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_PAYMENT_LINK_URL` and `STRIPE_PAYMENT_LINK_ID`, then redeploy
+3. A visitor taps **Create account**, pays on Stripe and comes back to the signup screen. The server asks Stripe whether that Checkout session is complete and paid, then lets them choose a password. Each purchase opens one account, and the checkout id is kept on the device until it has, so closing the tab after paying loses nothing
 
-Never set `DEMO_MODE` on an install that holds your own data, because it removes the password. Use a separate project and a separate database for a demo. The sample trip is dated around the day it was added. To refresh it, empty the demo database and deploy again.
+Every row in the database belongs to an account and every query is filtered by it. A personal copy keeps signing in with `APP_PASSWORD` as user 1, and the migration gives everything already in its database to that user, so an upgrade changes nothing for it.
+
 
 Useful scripts:
 
@@ -277,6 +292,8 @@ Useful scripts:
 | `npm run db:migrate` | Apply migrations |
 | `npm run db:generate` | Create a migration after a schema change |
 | `npm run lint` | Check the code with ESLint |
+| `npm run typecheck` | Check the types |
+| `npm test` | Run the unit tests |
 
 Where to change common things: categories and currencies live in `lib/constants.ts`.
 

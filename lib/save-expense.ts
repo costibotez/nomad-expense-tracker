@@ -48,7 +48,7 @@ export function parseNumber(raw: string) {
 const CLIENT_ID = /^[A-Za-z0-9-]{8,64}$/;
 
 /** Checks an expense, finds its rate when none was typed and saves it. */
-export async function saveExpenseInput(input: ExpenseInput): Promise<SaveResult> {
+export async function saveExpenseInput(userId: number, input: ExpenseInput): Promise<SaveResult> {
   const id = input.id ? Number(input.id) : null;
   const amount = parseNumber(input.amount);
   const { currency, category, date } = input;
@@ -64,9 +64,17 @@ export async function saveExpenseInput(input: ExpenseInput): Promise<SaveResult>
   if (id !== null && !Number.isInteger(id)) return { error: "Unknown expense." };
   if (clientId !== null && (id !== null || !CLIENT_ID.test(clientId))) return { error: "Unknown expense." };
 
+  const findQueued = async (key: string) => {
+    const [row] = await db
+      .select({ id: expenses.id })
+      .from(expenses)
+      .where(and(eq(expenses.userId, userId), eq(expenses.clientId, key)));
+    return row;
+  };
+
   if (clientId !== null) {
     // A sync whose answer was lost on the way is sent again. It must not add the expense twice.
-    const [existing] = await db.select({ id: expenses.id }).from(expenses).where(eq(expenses.clientId, clientId));
+    const existing = await findQueued(clientId);
     if (existing) return { id: existing.id };
   }
 
@@ -74,7 +82,7 @@ export async function saveExpenseInput(input: ExpenseInput): Promise<SaveResult>
   if (input.legId) {
     legId = Number(input.legId);
     const [leg] = Number.isInteger(legId)
-      ? await db.select({ id: legs.id }).from(legs).where(eq(legs.id, legId))
+      ? await db.select({ id: legs.id }).from(legs).where(and(eq(legs.id, legId), eq(legs.userId, userId)))
       : [];
     if (!leg) {
       // A leg deleted while the phone was offline leaves the expense untied, like any other expense of a deleted leg.
@@ -83,7 +91,7 @@ export async function saveExpenseInput(input: ExpenseInput): Promise<SaveResult>
     }
   }
 
-  const home = await getHomeCurrency();
+  const home = await getHomeCurrency(userId);
   const typedRate = input.home && input.home !== home ? "" : input.rate;
   let rate: number | null;
   if (currency === home) {
@@ -108,7 +116,7 @@ export async function saveExpenseInput(input: ExpenseInput): Promise<SaveResult>
   let voucherAmount: string | null = null;
   if (input.voucherId) {
     voucherId = Number(input.voucherId);
-    const found = Number.isInteger(voucherId) ? await voucherLeft(voucherId, id) : null;
+    const found = Number.isInteger(voucherId) ? await voucherLeft(userId, voucherId, id) : null;
     if (!found) return { error: "That voucher no longer exists." };
     const taken = parseNumber(input.voucherAmount ?? "");
     if (!Number.isFinite(taken) || taken <= 0) return { error: "Enter how much of the voucher you used." };
@@ -137,12 +145,12 @@ export async function saveExpenseInput(input: ExpenseInput): Promise<SaveResult>
   if (id === null) {
     const [row] = await db
       .insert(expenses)
-      .values({ ...values, clientId })
-      .onConflictDoNothing({ target: expenses.clientId })
+      .values({ ...values, userId, clientId })
+      .onConflictDoNothing({ target: [expenses.userId, expenses.clientId] })
       .returning({ id: expenses.id });
     if (row) return { id: row.id };
     // Two syncs of the same expense ran at once and the other one saved it.
-    const [existing] = await db.select({ id: expenses.id }).from(expenses).where(eq(expenses.clientId, clientId!));
+    const existing = clientId === null ? undefined : await findQueued(clientId);
     return existing ? { id: existing.id } : { error: "Could not save the expense.", retry: true };
   }
 
@@ -150,7 +158,7 @@ export async function saveExpenseInput(input: ExpenseInput): Promise<SaveResult>
   const updated = await db
     .update(expenses)
     .set(values)
-    .where(and(eq(expenses.id, id), eq(expenses.kind, "expense")))
+    .where(and(eq(expenses.id, id), eq(expenses.userId, userId), eq(expenses.kind, "expense")))
     .returning({ id: expenses.id });
   if (updated.length === 0) return { error: "This expense no longer exists." };
   return { id };

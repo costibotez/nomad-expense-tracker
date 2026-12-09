@@ -1,8 +1,9 @@
 import { asc, eq } from "drizzle-orm";
 import { categoryOf } from "@/lib/constants";
-import { getHomeCurrency } from "@/lib/home-currency";
 import { db } from "@/lib/db";
+import { requireUser } from "@/lib/session";
 import { expenses, legs, vouchers } from "@/lib/db/schema";
+import { getHomeCurrency } from "@/lib/home-currency";
 
 function cell(value: string | number) {
   let s = String(value);
@@ -12,7 +13,8 @@ function cell(value: string | number) {
 }
 
 export async function GET() {
-  const home = await getHomeCurrency();
+  const userId = await requireUser();
+  const home = await getHomeCurrency(userId);
   const rows = await db
     .select({
       date: expenses.date,
@@ -32,9 +34,23 @@ export async function GET() {
     .from(expenses)
     .leftJoin(legs, eq(expenses.legId, legs.id))
     .leftJoin(vouchers, eq(expenses.voucherId, vouchers.id))
+    .where(eq(expenses.userId, userId))
     .orderBy(asc(expenses.date), asc(expenses.id));
 
-  const header = ["Date", "Country", "Cities", "Category", "Note", "Amount", "Currency", `Rate per ${home}`, `Amount in ${home}`, "Type", "Voucher", "Taken from voucher"];
+  const header = [
+    "Date",
+    "Country",
+    "Cities",
+    "Category",
+    "Note",
+    "Amount",
+    "Currency",
+    `Rate per ${home}`,
+    `Amount in ${home}`,
+    "Type",
+    "Voucher",
+    "Taken from voucher",
+  ];
   const lines = [header.join(",")].concat(
     rows.map((r) =>
       [

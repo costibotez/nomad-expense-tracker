@@ -1,6 +1,6 @@
 import "server-only";
 
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { cache } from "react";
 import { db } from "@/lib/db";
 import { expenses, settings, vouchers } from "@/lib/db/schema";
@@ -8,9 +8,9 @@ import { fetchRate } from "@/lib/rates";
 
 export const DEFAULT_HOME_CURRENCY = "EUR";
 
-/** The currency every total is shown in. Read once per request. */
-export const getHomeCurrency = cache(async (): Promise<string> => {
-  const [row] = await db.select({ home: settings.homeCurrency }).from(settings).where(eq(settings.id, 1));
+/** The currency every total of one account is shown in. Read once per request. */
+export const getHomeCurrency = cache(async (userId: number): Promise<string> => {
+  const [row] = await db.select({ home: settings.homeCurrency }).from(settings).where(eq(settings.id, userId));
   return row?.home ?? DEFAULT_HOME_CURRENCY;
 });
 
@@ -22,14 +22,15 @@ const PARALLEL = 6;
  * rate of each expense's own day. Nothing changes unless a rate is found for
  * every day: a half converted history would mix two currencies in one total.
  */
-export async function changeHomeCurrency(next: string): Promise<{ error?: string }> {
-  const current = await getHomeCurrency();
+export async function changeHomeCurrency(userId: number, next: string): Promise<{ error?: string }> {
+  const current = await getHomeCurrency(userId);
   if (next === current) return {};
 
   const dateRows = await db
     .select({ day: expenses.date })
     .from(expenses)
-    .union(db.select({ day: vouchers.issuedOn }).from(vouchers));
+    .where(eq(expenses.userId, userId))
+    .union(db.select({ day: vouchers.issuedOn }).from(vouchers).where(eq(vouchers.userId, userId)));
   const days = [...new Set(dateRows.map((r) => r.day))];
 
   // `factor` is how many units of the new home currency one unit of the old one buys that day.
@@ -64,15 +65,15 @@ export async function changeHomeCurrency(next: string): Promise<{ error?: string
           amountHome: sql`case when ${expenses.currency} = ${next} then ${expenses.amount}
             else round(${expenses.amount} / (${expenses.rate} / ${factorSql}), 2) end`,
         })
-        .where(eq(expenses.date, day));
+        .where(and(eq(expenses.userId, userId), eq(expenses.date, day)));
       await tx
         .update(vouchers)
         .set({ rate: sql`case when ${vouchers.currency} = ${next} then 1 else ${vouchers.rate} / ${factorSql} end` })
-        .where(eq(vouchers.issuedOn, day));
+        .where(and(eq(vouchers.userId, userId), eq(vouchers.issuedOn, day)));
     }
     await tx
       .insert(settings)
-      .values({ id: 1, homeCurrency: next })
+      .values({ id: userId, homeCurrency: next })
       .onConflictDoUpdate({ target: settings.id, set: { homeCurrency: next } });
   });
   return {};

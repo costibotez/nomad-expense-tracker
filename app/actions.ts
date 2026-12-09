@@ -1,121 +1,206 @@
 "use server";
 
+import { routes } from "@/lib/routes";
 import { randomBytes } from "node:crypto";
 import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { isCorrectPassword, isValidSession, SESSION_COOKIE, sessionToken } from "@/lib/auth";
+import { ACCOUNTS, isCorrectPassword, OWNER_ID, SESSION_COOKIE, sessionToken } from "@/lib/auth";
+import { SIGNUP_CODE } from "@/lib/billing";
+import { CATEGORY_IDS } from "@/lib/constants";
 import { db } from "@/lib/db";
-import { DEMO_MODE, DEMO_NOTICE } from "@/lib/demo";
-import { expenses, legs, settings, shareLinks, vouchers } from "@/lib/db/schema";
+import { expenses, legs, purchases, settings, shareLinks, users, vouchers } from "@/lib/db/schema";
 import { isIsoDate } from "@/lib/format";
+import { DUMMY_HASH, hashPassword, verifyPassword } from "@/lib/password";
 import { countryByCode, isCurrencyCode } from "@/lib/places";
+import { userTag } from "@/lib/queries";
 import { changeHomeCurrency, getHomeCurrency } from "@/lib/home-currency";
 import { fetchRate } from "@/lib/rates";
 import { parseNumber, saveExpenseInput } from "@/lib/save-expense";
-import { CATEGORY_IDS } from "@/lib/constants";
 import sampleTrip from "@/lib/sample-trip.json";
+import { requireUser, startSession } from "@/lib/session";
+import { fetchPaidCheckout, PurchaseError } from "@/lib/stripe";
 
-export type FormState = { error?: string } | undefined;
-
-async function requireSession() {
-  // The live demo has no password. Every action below refuses to change data instead.
-  if (DEMO_MODE) return;
-  const store = await cookies();
-  if (!isValidSession(store.get(SESSION_COOKIE)?.value)) redirect("/login");
-}
+/** An error to show, and the email to put back in the form, which React clears after every submit. */
+export type FormState = { error?: string; email?: string } | undefined;
 
 function text(formData: FormData, key: string) {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
 }
 
-/** In the live demo an action that would change data sends the visitor back with a notice. */
-function refuseInDemo(path: string): void {
-  if (!DEMO_MODE) return;
-  const [base, query] = path.split("?");
-  const params = new URLSearchParams(query);
-  params.set("demo", "blocked");
-  redirect(`${base}?${params}`);
+const slowDown = () => new Promise((resolve) => setTimeout(resolve, 800));
+
+/** A new account, or a fresh install, starts with the walkthrough. */
+async function enterApp(userId: number): Promise<never> {
+  await startSession(userId);
+  const [row] = await db.select({ done: settings.setupDoneAt }).from(settings).where(eq(settings.id, userId));
+  redirect(row?.done ? routes.app : routes.setup);
 }
 
+const normalEmail = (raw: string) => raw.trim().toLowerCase();
+const looksLikeEmail = (email: string) => email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+
 export async function login(_prev: FormState, formData: FormData): Promise<FormState> {
-  if (DEMO_MODE) redirect("/");
-  const token = sessionToken();
-  if (!token) {
-    return { error: "No password is configured. Set APP_PASSWORD in the project settings." };
+  if (!ACCOUNTS) {
+    if (!sessionToken(OWNER_ID)) {
+      return { error: "No password is configured. Set APP_PASSWORD in the project settings." };
+    }
+    if (!isCorrectPassword(text(formData, "password"))) {
+      await slowDown();
+      return { error: "Wrong password." };
+    }
+    return enterApp(OWNER_ID);
   }
-  if (!isCorrectPassword(text(formData, "password"))) {
-    // Slow down guessing.
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    return { error: "Wrong password." };
+
+  if (!sessionToken(OWNER_ID)) return { error: "Signing in is not configured. Set SESSION_SECRET." };
+  const email = normalEmail(text(formData, "email"));
+  const password = String(formData.get("password") ?? "");
+  const [user] = looksLikeEmail(email)
+    ? await db.select({ id: users.id, hash: users.passwordHash }).from(users).where(eq(users.email, email))
+    : [];
+  // An unknown email takes as long as a wrong password, so neither gives the other away.
+  const ok = await verifyPassword(password, user?.hash ?? DUMMY_HASH);
+  if (!user || !ok) {
+    await slowDown();
+    return { error: "That email and password do not match an account.", email };
   }
-  const store = await cookies();
-  store.set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 365,
-  });
-  // A fresh install starts with the walkthrough.
-  const [row] = await db.select({ done: settings.setupDoneAt }).from(settings).where(eq(settings.id, 1));
-  redirect(row?.done ? "/" : "/setup");
+  return enterApp(user.id);
+}
+
+/**
+ * Opens an account on the hosted service. Two ways in: a purchase that Stripe
+ * confirms as paid, or the server's SIGNUP_CODE for people the owner invites.
+ * Each purchase opens exactly one account.
+ */
+export async function createAccount(_prev: FormState, formData: FormData): Promise<FormState> {
+  if (!ACCOUNTS) redirect(routes.login);
+  const email = normalEmail(text(formData, "email"));
+  if (!sessionToken(OWNER_ID)) return { error: "Signing in is not configured. Set SESSION_SECRET.", email };
+
+  const password = String(formData.get("password") ?? "");
+  const checkoutId = text(formData, "checkout");
+  const code = text(formData, "code");
+
+  if (!looksLikeEmail(email)) return { error: "Enter a valid email address.", email };
+  if (password.length < 10) return { error: "Choose a password of at least 10 characters.", email };
+  if (password.length > 200) return { error: "That password is too long.", email };
+
+  let purchase: { id: string; email: string | null; amountTotal: number | null; currency: string | null } | null = null;
+  if (checkoutId) {
+    let session;
+    try {
+      session = await fetchPaidCheckout(checkoutId);
+    } catch (error) {
+      if (error instanceof PurchaseError) return { error: error.message, email };
+      throw error;
+    }
+    if (!session) return { error: "We could not find a valid payment for this account.", email };
+    purchase = {
+      id: session.id,
+      email: session.customer_details?.email?.toLowerCase() ?? null,
+      amountTotal: session.amount_total ?? null,
+      currency: session.currency ?? null,
+    };
+  } else if (!SIGNUP_CODE || code.length === 0 || code !== SIGNUP_CODE) {
+    await slowDown();
+    return { error: "Creating an account needs a purchase.", email };
+  }
+
+  const passwordHash = await hashPassword(password);
+  let userId: number;
+  try {
+    userId = await db.transaction(async (tx) => {
+      if (purchase) {
+        const [used] = await tx.select({ id: purchases.id }).from(purchases).where(eq(purchases.id, purchase.id));
+        if (used) throw new SignupError("used");
+      }
+      const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email));
+      if (taken) throw new SignupError("taken");
+      const [user] = await tx.insert(users).values({ email, passwordHash }).returning({ id: users.id });
+      // The purchase id is the primary key, so two tabs racing with one purchase cannot both win.
+      if (purchase) await tx.insert(purchases).values({ ...purchase, userId: user.id });
+      return user.id;
+    });
+  } catch (error) {
+    if (error instanceof SignupError) {
+      return {
+        error:
+          error.message === "used"
+            ? "That purchase already has an account. Sign in with its email and password."
+            : "There is already an account with that email. Sign in instead.",
+        email,
+      };
+    }
+    // A unique key caught a race the checks above missed.
+    if ((error as { code?: string }).code === "23505") {
+      return { error: "That purchase or email already has an account. Sign in instead.", email };
+    }
+    throw error;
+  }
+  return enterApp(userId);
+}
+
+class SignupError extends Error {}
+
+/** Expires the account's cached screens, so the next one shows the change. */
+function refresh(userId: number) {
+  updateTag(userTag(userId));
+  revalidatePath(routes.app, "layout");
 }
 
 /** Step one of the walkthrough. An empty name is fine. */
 export async function saveSetupName(formData: FormData) {
-  await requireSession();
-  if (DEMO_MODE) redirect("/");
+  const userId = await requireUser();
   const name = text(formData, "name").slice(0, 40);
-  await db.insert(settings).values({ id: 1, name }).onConflictDoUpdate({ target: settings.id, set: { name } });
+  await db.insert(settings).values({ id: userId, name }).onConflictDoUpdate({ target: settings.id, set: { name } });
   const home = text(formData, "homeCurrency");
-  // A fresh install has nothing to convert. One that has expenses converts them.
+  // A new account has nothing to convert. One that has expenses converts them.
   if (isCurrencyCode(home)) {
-    const result = await changeHomeCurrency(home);
+    const result = await changeHomeCurrency(userId, home);
     // The rates for existing expenses could not be found: stay on this step and say so.
-    if (result.error) redirect(`/setup?step=name&currency=${home}`);
+    if (result.error) {
+      refresh(userId);
+      redirect(`${routes.setup}?step=name&currency=${home}`);
+    }
   }
-  redirect("/setup?step=trip");
+  refresh(userId);
+  redirect(`${routes.setup}?step=trip`);
 }
 
 /** Fills an empty trip with the sample itinerary, to look around before planning your own. */
 export async function loadSampleTrip() {
-  await requireSession();
-  if (DEMO_MODE) redirect("/");
-  const existing = await db.select({ id: legs.id }).from(legs).limit(1);
-  if (existing.length === 0) await db.insert(legs).values(sampleTrip);
-  revalidatePath("/", "layout");
-  redirect("/setup?step=done");
+  const userId = await requireUser();
+  const existing = await db.select({ id: legs.id }).from(legs).where(eq(legs.userId, userId)).limit(1);
+  if (existing.length === 0) await db.insert(legs).values(sampleTrip.map((leg) => ({ ...leg, userId })));
+  refresh(userId);
+  redirect(`${routes.setup}?step=done`);
 }
 
 /** Ends the walkthrough, whether its steps were filled in or skipped. */
 export async function finishSetup() {
-  await requireSession();
-  if (DEMO_MODE) redirect("/");
+  const userId = await requireUser();
   const setupDoneAt = new Date();
   await db
     .insert(settings)
-    .values({ id: 1, setupDoneAt })
+    .values({ id: userId, setupDoneAt })
     .onConflictDoUpdate({ target: settings.id, set: { setupDoneAt } });
-  revalidatePath("/", "layout");
-  redirect("/");
+  refresh(userId);
+  redirect(routes.app);
 }
 
 export async function logout() {
-  if (DEMO_MODE) redirect("/");
   const store = await cookies();
   store.delete(SESSION_COOKIE);
-  redirect("/login");
+  redirect(routes.login);
 }
 
 export async function saveExpense(_prev: FormState, formData: FormData): Promise<FormState> {
-  await requireSession();
-  if (DEMO_MODE) return { error: DEMO_NOTICE };
+  const userId = await requireUser();
 
   const id = text(formData, "id");
-  const result = await saveExpenseInput({
+  const result = await saveExpenseInput(userId, {
     id,
     amount: text(formData, "amount"),
     currency: text(formData, "currency"),
@@ -129,8 +214,8 @@ export async function saveExpense(_prev: FormState, formData: FormData): Promise
   });
   if ("error" in result) return { error: result.error };
 
-  revalidatePath("/", "layout");
-  redirect(id ? "/expenses" : `/?saved=${result.id}`);
+  refresh(userId);
+  redirect(id ? routes.expenses : `${routes.app}?saved=${result.id}`);
 }
 
 /**
@@ -138,29 +223,31 @@ export async function saveExpense(_prev: FormState, formData: FormData): Promise
  * note. The trip leg and the exchange rate follow the new date.
  */
 export async function repeatExpense(formData: FormData) {
-  await requireSession();
-  refuseInDemo("/");
+  const userId = await requireUser();
   const id = Number(text(formData, "id"));
   const dateRaw = text(formData, "date");
   const date = isIsoDate(dateRaw) ? dateRaw : new Date().toISOString().slice(0, 10);
 
   const [source] = Number.isInteger(id)
-    ? await db.select().from(expenses).where(and(eq(expenses.id, id), eq(expenses.kind, "expense")))
+    ? await db
+        .select()
+        .from(expenses)
+        .where(and(eq(expenses.id, id), eq(expenses.userId, userId), eq(expenses.kind, "expense")))
     : [];
   // A voucher refund is not something to repeat.
-  if (!source) redirect("/");
+  if (!source) redirect(routes.app);
 
   const [leg] = await db
     .select({ id: legs.id })
     .from(legs)
-    .where(and(lte(legs.startDate, date), gte(legs.endDate, date)))
+    .where(and(eq(legs.userId, userId), lte(legs.startDate, date), gte(legs.endDate, date)))
     .orderBy(asc(legs.startDate), asc(legs.id))
     .limit(1);
 
   // Without a rate for the new day the rate of the original expense is close
   // enough, and it can be corrected by editing the copy.
   const amount = Number(source.amount);
-  const home = await getHomeCurrency();
+  const home = await getHomeCurrency(userId);
   const rate =
     source.currency === home || source.date === date
       ? Number(source.rate)
@@ -169,6 +256,7 @@ export async function repeatExpense(formData: FormData) {
   const [row] = await db
     .insert(expenses)
     .values({
+      userId,
       date,
       amount: source.amount,
       currency: source.currency,
@@ -180,35 +268,39 @@ export async function repeatExpense(formData: FormData) {
     })
     .returning({ id: expenses.id });
 
-  revalidatePath("/", "layout");
-  redirect(`/?saved=${row.id}&repeated=1`);
+  refresh(userId);
+  redirect(`${routes.app}?saved=${row.id}&repeated=1`);
 }
 
 export async function deleteExpense(formData: FormData) {
-  await requireSession();
-  refuseInDemo(text(formData, "back") === "add" ? "/" : "/expenses");
+  const userId = await requireUser();
   const id = Number(text(formData, "id"));
   if (Number.isInteger(id)) {
-    const [row] = await db
-      .delete(expenses)
-      .where(eq(expenses.id, id))
-      .returning({ kind: expenses.kind, voucherId: expenses.voucherId });
-    // The refund row is the voucher in the totals. Deleting it deletes the voucher too.
-    if (row?.kind === "refund" && row.voucherId !== null) {
-      await db.update(expenses).set({ voucherAmount: null }).where(eq(expenses.voucherId, row.voucherId));
-      await db.delete(vouchers).where(eq(vouchers.id, row.voucherId));
-    }
+    await db.transaction(async (tx) => {
+      const [row] = await tx
+        .delete(expenses)
+        .where(and(eq(expenses.id, id), eq(expenses.userId, userId)))
+        .returning({ kind: expenses.kind, voucherId: expenses.voucherId });
+      // The refund row is the voucher in the totals. Deleting it deletes the voucher too.
+      if (row?.kind === "refund" && row.voucherId !== null) {
+        await tx
+          .update(expenses)
+          .set({ voucherAmount: null })
+          .where(and(eq(expenses.voucherId, row.voucherId), eq(expenses.userId, userId)));
+        await tx.delete(vouchers).where(and(eq(vouchers.id, row.voucherId), eq(vouchers.userId, userId)));
+      }
+    });
   }
-  revalidatePath("/", "layout");
+  refresh(userId);
   // Undoing a repeat on the Add screen stays on the Add screen.
-  if (text(formData, "back") === "add") redirect("/");
+  if (text(formData, "back") === "add") redirect(routes.app);
   // A delete from the list keeps the filters that were in use.
   const query = new URLSearchParams();
   for (const key of ["category", "country"]) {
     const value = text(formData, key);
     if (value) query.set(key, value);
   }
-  redirect(query.size > 0 ? `/expenses?${query}` : "/expenses");
+  redirect(query.size > 0 ? `${routes.expenses}?${query}` : routes.expenses);
 }
 
 function readLeg(formData: FormData) {
@@ -229,8 +321,7 @@ function readLeg(formData: FormData) {
 }
 
 export async function saveLeg(_prev: FormState, formData: FormData): Promise<FormState> {
-  await requireSession();
-  if (DEMO_MODE) return { error: DEMO_NOTICE };
+  const userId = await requireUser();
   const idRaw = text(formData, "id");
   const leg = readLeg(formData);
   if ("error" in leg) return { error: leg.error };
@@ -238,14 +329,18 @@ export async function saveLeg(_prev: FormState, formData: FormData): Promise<For
   if (idRaw) {
     const id = Number(idRaw);
     if (!Number.isInteger(id)) return { error: "Unknown trip leg." };
-    const updated = await db.update(legs).set(leg.values).where(eq(legs.id, id)).returning({ id: legs.id });
+    const updated = await db
+      .update(legs)
+      .set(leg.values)
+      .where(and(eq(legs.id, id), eq(legs.userId, userId)))
+      .returning({ id: legs.id });
     if (updated.length === 0) return { error: "This leg no longer exists." };
   } else {
-    await db.insert(legs).values(leg.values);
+    await db.insert(legs).values({ ...leg.values, userId });
   }
-  revalidatePath("/", "layout");
+  refresh(userId);
   // The walkthrough carries on to its last step.
-  redirect(text(formData, "from") === "setup" ? "/setup?step=done" : "/trip");
+  redirect(text(formData, "from") === "setup" ? `${routes.setup}?step=done` : routes.trip);
 }
 
 const toDay = (iso: string) => Math.round(Date.parse(`${iso}T00:00:00Z`) / 86_400_000);
@@ -258,13 +353,15 @@ const fromDay = (day: number) => new Date(day * 86_400_000).toISOString().slice(
  * between legs stay where they were. Expenses stay with their leg.
  */
 export async function reorderLegs(ids: number[]) {
-  await requireSession();
-  // The list is drawn again in its saved order.
-  if (DEMO_MODE) return revalidatePath("/trip");
+  const userId = await requireUser();
   if (!Array.isArray(ids) || !ids.every((id) => Number.isInteger(id))) return;
 
   await db.transaction(async (tx) => {
-    const current = await tx.select().from(legs).orderBy(asc(legs.startDate), asc(legs.id));
+    const current = await tx
+      .select()
+      .from(legs)
+      .where(eq(legs.userId, userId))
+      .orderBy(asc(legs.startDate), asc(legs.id));
     const byId = new Map(current.map((leg) => [leg.id, leg]));
     // A list that changed in the meantime is left alone and shown again as it is.
     if (ids.length !== current.length || new Set(ids).size !== ids.length || !ids.every((id) => byId.has(id))) return;
@@ -277,7 +374,10 @@ export async function reorderLegs(ids: number[]) {
       const startDate = fromDay(start);
       const endDate = fromDay(end);
       if (startDate !== leg.startDate || endDate !== leg.endDate) {
-        await tx.update(legs).set({ startDate, endDate }).where(eq(legs.id, leg.id));
+        await tx
+          .update(legs)
+          .set({ startDate, endDate })
+          .where(and(eq(legs.id, leg.id), eq(legs.userId, userId)));
       }
       if (i + 1 < ids.length) {
         // The break after this place in the list, in days. Legs that overlap give a negative one.
@@ -287,37 +387,34 @@ export async function reorderLegs(ids: number[]) {
       }
     }
   });
-  revalidatePath("/", "layout");
+  refresh(userId);
 }
 
 /** Expenses of a deleted leg stay, as "not tied to a leg". */
 export async function deleteLeg(formData: FormData) {
-  await requireSession();
-  refuseInDemo("/trip");
+  const userId = await requireUser();
   const id = Number(text(formData, "id"));
   if (Number.isInteger(id)) {
-    await db.delete(legs).where(eq(legs.id, id));
+    await db.delete(legs).where(and(eq(legs.id, id), eq(legs.userId, userId)));
   }
-  revalidatePath("/", "layout");
-  redirect("/trip");
+  refresh(userId);
+  redirect(routes.trip);
 }
 
 export async function createShareLink() {
-  await requireSession();
-  refuseInDemo("/trip");
+  const userId = await requireUser();
   // 192 random bits, so a link cannot be guessed.
-  await db.insert(shareLinks).values({ token: randomBytes(24).toString("base64url") });
-  revalidatePath("/trip");
+  await db.insert(shareLinks).values({ userId, token: randomBytes(24).toString("base64url") });
+  refresh(userId);
 }
 
 export async function revokeShareLink(formData: FormData) {
-  await requireSession();
-  refuseInDemo("/trip");
+  const userId = await requireUser();
   const id = Number(text(formData, "id"));
   if (Number.isInteger(id)) {
-    await db.delete(shareLinks).where(eq(shareLinks.id, id));
+    await db.delete(shareLinks).where(and(eq(shareLinks.id, id), eq(shareLinks.userId, userId)));
   }
-  revalidatePath("/trip");
+  refresh(userId);
 }
 
 /**
@@ -325,8 +422,7 @@ export async function revokeShareLink(formData: FormData) {
  * as a negative amount, so the totals count the money as given back.
  */
 export async function saveVoucher(_prev: FormState, formData: FormData): Promise<FormState> {
-  await requireSession();
-  if (DEMO_MODE) return { error: DEMO_NOTICE };
+  const userId = await requireUser();
 
   const idRaw = text(formData, "id");
   const id = idRaw ? Number(idRaw) : null;
@@ -353,12 +449,14 @@ export async function saveVoucher(_prev: FormState, formData: FormData): Promise
   let legId: number | null = null;
   if (legRaw) {
     legId = Number(legRaw);
-    const [leg] = Number.isInteger(legId) ? await db.select({ id: legs.id }).from(legs).where(eq(legs.id, legId)) : [];
+    const [leg] = Number.isInteger(legId)
+      ? await db.select({ id: legs.id }).from(legs).where(and(eq(legs.id, legId), eq(legs.userId, userId)))
+      : [];
     if (!leg) return { error: "Choose a valid trip leg." };
   }
 
   let rate: number | null;
-  const home = await getHomeCurrency();
+  const home = await getHomeCurrency(userId);
   if (currency === home) rate = 1;
   else if (rateRaw) {
     rate = parseNumber(rateRaw);
@@ -372,7 +470,7 @@ export async function saveVoucher(_prev: FormState, formData: FormData): Promise
     const [usedRow] = await db
       .select({ used: sql<string>`coalesce(sum(${expenses.voucherAmount}), 0)` })
       .from(expenses)
-      .where(and(eq(expenses.voucherId, id), eq(expenses.kind, "expense")));
+      .where(and(eq(expenses.voucherId, id), eq(expenses.userId, userId), eq(expenses.kind, "expense")));
     const used = Number(usedRow?.used ?? 0);
     if (amount + 0.005 < used) {
       return { error: `Bookings already used ${used.toFixed(2)} ${currency} of this voucher.` };
@@ -403,40 +501,48 @@ export async function saveVoucher(_prev: FormState, formData: FormData): Promise
   const missing = await db.transaction(async (tx) => {
     let voucherId = id;
     if (voucherId === null) {
-      const [row] = await tx.insert(vouchers).values(voucherValues).returning({ id: vouchers.id });
+      const [row] = await tx.insert(vouchers).values({ ...voucherValues, userId }).returning({ id: vouchers.id });
       voucherId = row.id;
     } else {
-      const updated = await tx.update(vouchers).set(voucherValues).where(eq(vouchers.id, voucherId)).returning({ id: vouchers.id });
+      const updated = await tx
+        .update(vouchers)
+        .set(voucherValues)
+        .where(and(eq(vouchers.id, voucherId), eq(vouchers.userId, userId)))
+        .returning({ id: vouchers.id });
       if (updated.length === 0) return true;
     }
     const refund = await tx
       .update(expenses)
       .set(refundValues)
-      .where(and(eq(expenses.voucherId, voucherId), eq(expenses.kind, "refund")))
+      .where(and(eq(expenses.voucherId, voucherId), eq(expenses.userId, userId), eq(expenses.kind, "refund")))
       .returning({ id: expenses.id });
-    if (refund.length === 0) await tx.insert(expenses).values({ ...refundValues, voucherId });
+    if (refund.length === 0) await tx.insert(expenses).values({ ...refundValues, userId, voucherId });
     return false;
   });
   if (missing) return { error: "This voucher no longer exists." };
 
-  revalidatePath("/", "layout");
-  redirect("/vouchers");
+  refresh(userId);
+  redirect(routes.vouchers);
 }
 
 /** Removes a voucher and its refund. Bookings paid with it stay, without the voucher. */
 export async function deleteVoucher(formData: FormData) {
-  await requireSession();
-  refuseInDemo("/vouchers");
+  const userId = await requireUser();
   const id = Number(text(formData, "id"));
   if (Number.isInteger(id)) {
     await db.transaction(async (tx) => {
+      const [voucher] = await tx
+        .select({ id: vouchers.id })
+        .from(vouchers)
+        .where(and(eq(vouchers.id, id), eq(vouchers.userId, userId)));
+      if (!voucher) return;
       await tx.delete(expenses).where(and(eq(expenses.voucherId, id), eq(expenses.kind, "refund")));
       await tx.update(expenses).set({ voucherAmount: null }).where(eq(expenses.voucherId, id));
       await tx.delete(vouchers).where(eq(vouchers.id, id));
     });
   }
-  revalidatePath("/", "layout");
-  redirect("/vouchers");
+  refresh(userId);
+  redirect(routes.vouchers);
 }
 
 /**
@@ -444,12 +550,11 @@ export async function deleteVoucher(formData: FormData) {
  * converted at the rate of its own day, or nothing changes at all.
  */
 export async function saveHomeCurrency(_prev: FormState, formData: FormData): Promise<FormState & { done?: string }> {
-  await requireSession();
-  if (DEMO_MODE) return { error: DEMO_NOTICE };
+  const userId = await requireUser();
   const next = text(formData, "homeCurrency");
   if (!isCurrencyCode(next)) return { error: "Choose a currency." };
-  const result = await changeHomeCurrency(next);
+  const result = await changeHomeCurrency(userId, next);
   if (result.error) return { error: result.error };
-  revalidatePath("/", "layout");
+  refresh(userId);
   return { done: next };
 }

@@ -1,27 +1,22 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { isValidSession, SESSION_COOKIE } from "@/lib/auth";
-import { DEMO_MODE } from "@/lib/demo";
+import { SESSION_COOKIE, sessionUserId } from "@/lib/auth";
+import { routes } from "@/lib/routes";
+
+/** Screens for people who are not signed in yet. */
+const PUBLIC = new Set<string>([routes.login, routes.signup]);
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  // The live demo has no password. Its server actions refuse every change.
-  const signedIn = DEMO_MODE || isValidSession(request.cookies.get(SESSION_COOKIE)?.value);
-
-  if (pathname === "/login") {
-    return signedIn ? NextResponse.redirect(new URL("/", request.url)) : NextResponse.next();
+  const signedIn = sessionUserId(request.cookies.get(SESSION_COOKIE)?.value) !== null;
+  if (PUBLIC.has(pathname)) {
+    return signedIn ? NextResponse.redirect(new URL(routes.app, request.url)) : NextResponse.next();
   }
-  // Share links are public on purpose. The page itself checks the token.
-  if (signedIn || pathname.startsWith("/share/")) return NextResponse.next();
-
-  if (pathname.startsWith("/api/")) {
+  if (signedIn) return NextResponse.next();
+  if (pathname === "/api" || pathname.startsWith("/api/")) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
-  return NextResponse.redirect(new URL("/login", request.url));
+  return NextResponse.redirect(new URL(routes.login, request.url));
 }
 
-export const config = {
-  matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icon-192.png|icon-512.png|apple-icon.png|icon.svg|nomadwealth-mark.png|sw.js).*)",
-  ],
-};
+export const config = { matcher: ["/app/:path*", "/api/:path*"] };

@@ -76,14 +76,14 @@ export function CardCarousel({ items, activeKey }: { items: CarouselItem[]; acti
       {items.map((item) => {
         const active = item.key === activeKey;
         return (
-          <li key={item.key} data-key={item.key} className="w-[86%] shrink-0 snap-center">
+          <li key={item.key} data-key={item.key} className="carousel-card w-[86%] shrink-0 snap-center">
             <Link
               href={item.href}
               scroll={false}
               replace
               aria-current={active ? "true" : undefined}
               aria-label={`${item.label}: show totals`}
-              className={`block transition-opacity ${active ? "" : "opacity-60"}`}
+              className={`press block transition-opacity ${active ? "" : "opacity-60"}`}
             >
               <TripCard
                 label={item.label}

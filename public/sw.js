@@ -12,13 +12,17 @@
  * Signing out clears every saved screen, so the phone keeps no figures.
  */
 
-const VERSION = "v2";
+const VERSION = "v3";
 const PAGES = `pages-${VERSION}`;
 const ASSETS = `assets-${VERSION}`;
 const MAX_ASSETS = 400;
 
+// The app lives under /app. The public pages around it need the network.
+const APP = "/app";
 // The screens worth keeping. Detail, share and setup screens need the network.
-const APP_PAGES = new Set(["/", "/dashboard", "/expenses", "/trip", "/vouchers"]);
+const APP_PAGES = new Set([APP, `${APP}/overview`, `${APP}/expenses`, `${APP}/trip`, `${APP}/vouchers`]);
+// Screens that only show to someone signed out.
+const SIGNED_OUT_PAGES = new Set([`${APP}/login`, `${APP}/signup`]);
 const STATIC_FILES = new Set([
   "/manifest.webmanifest",
   "/icon.svg",
@@ -68,7 +72,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (url.pathname === "/login") {
+  if (SIGNED_OUT_PAGES.has(url.pathname)) {
     // The sign in screen only shows to someone signed out: forget the saved screens.
     event.respondWith(
       fetch(request).then((response) => {
@@ -82,6 +86,7 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/")) return;
 
   if (request.mode === "navigate") {
+    if (url.pathname !== APP && !url.pathname.startsWith(`${APP}/`)) return;
     event.respondWith(navigate(event, url));
     return;
   }
@@ -110,7 +115,7 @@ async function navigate(event, url) {
     // Next.js varies its answers on router headers that a saved page was not fetched with.
     const options = { ignoreVary: true };
     const saved = APP_PAGES.has(url.pathname) ? await cache.match(url.pathname, options) : undefined;
-    return saved || offlinePage(Boolean(await cache.match("/", options)));
+    return saved || offlinePage(Boolean(await cache.match(APP, options)));
   }
 }
 
@@ -174,7 +179,7 @@ async function trim(cache) {
 
 function offlinePage(canAdd) {
   const link = canAdd
-    ? '<p><a href="/">Add an expense</a>. It is kept on this phone and synced when you are back online.</p>'
+    ? `<p><a href="${APP}">Add an expense</a>. It is kept on this phone and synced when you are back online.</p>`
     : "<p>Open the app once while online so it can work offline next time.</p>";
   const html = `<!DOCTYPE html>
 <html lang="en">

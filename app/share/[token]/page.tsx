@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 export default async function SharePage({ params, searchParams }: PageProps<"/share/[token]">) {
   const { token } = await params;
   const [link] = /^[A-Za-z0-9_-]{20,64}$/.test(token)
-    ? await db.select({ id: shareLinks.id }).from(shareLinks).where(eq(shareLinks.token, token))
+    ? await db.select({ userId: shareLinks.userId }).from(shareLinks).where(eq(shareLinks.token, token))
     : [];
   if (!link) notFound();
 
@@ -23,6 +23,7 @@ export default async function SharePage({ params, searchParams }: PageProps<"/sh
 
   return (
     <DashboardView
+      userId={link.userId}
       country={country}
       basePath={`/share/${token}`}
       heading="Trip spending"

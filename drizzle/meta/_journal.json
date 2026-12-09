@@ -26,22 +26,15 @@
     {
       "idx": 3,
       "version": "7",
-      "when": 1796807011221,
-      "tag": "0003_offline_client_id",
+      "when": 1796328859595,
+      "tag": "0003_accounts",
       "breakpoints": true
     },
     {
       "idx": 4,
       "version": "7",
-      "when": 1796808017722,
-      "tag": "0004_vouchers",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1796809175739,
-      "tag": "0005_home_currency",
+      "when": 1796809958958,
+      "tag": "0004_home_currency_vouchers_offline",
       "breakpoints": true
     }
   ]
