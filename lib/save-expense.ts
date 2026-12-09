@@ -1,12 +1,13 @@
 import "server-only";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { CATEGORY_IDS } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { expenses, legs } from "@/lib/db/schema";
 import { isIsoDate } from "@/lib/format";
 import { isCurrencyCode } from "@/lib/places";
 import { fetchRate } from "@/lib/rates";
+import { voucherLeft } from "@/lib/vouchers";
 
 /** What the form sends, as plain strings. Empty strings mean "not given". */
 export type ExpenseInput = {
@@ -18,6 +19,9 @@ export type ExpenseInput = {
   note: string;
   legId: string;
   rate: string;
+  /** The voucher that paid for part or all of it, and how much it took in the voucher currency. */
+  voucherId?: string;
+  voucherAmount?: string;
   /** Set only for an expense that was logged offline and is synced later. */
   clientId?: string;
 };
@@ -92,6 +96,23 @@ export async function saveExpenseInput(input: ExpenseInput): Promise<SaveResult>
   const amountEur = Math.round((amount / rate) * 100) / 100;
   if (amountEur >= 1e12) return { error: "That amount is too large." };
 
+  let voucherId: number | null = null;
+  let voucherAmount: string | null = null;
+  if (input.voucherId) {
+    voucherId = Number(input.voucherId);
+    const found = Number.isInteger(voucherId) ? await voucherLeft(voucherId, id) : null;
+    if (!found) return { error: "That voucher no longer exists." };
+    const taken = parseNumber(input.voucherAmount ?? "");
+    if (!Number.isFinite(taken) || taken <= 0) return { error: "Enter how much of the voucher you used." };
+    // A cent of slack for amounts that were converted between currencies.
+    if (taken > found.left + 0.01) {
+      return {
+        error: `Only ${Math.max(0, found.left).toFixed(2)} ${found.voucher.currency} is left on the ${found.voucher.issuer} voucher.`,
+      };
+    }
+    voucherAmount = Math.min(taken, Math.max(0, found.left)).toFixed(2);
+  }
+
   const values = {
     date,
     amount: amount.toFixed(2),
@@ -101,6 +122,8 @@ export async function saveExpenseInput(input: ExpenseInput): Promise<SaveResult>
     legId,
     rate: rate.toFixed(8),
     amountEur: amountEur.toFixed(2),
+    voucherId,
+    voucherAmount,
   };
 
   if (id === null) {
@@ -115,7 +138,12 @@ export async function saveExpenseInput(input: ExpenseInput): Promise<SaveResult>
     return existing ? { id: existing.id } : { error: "Could not save the expense.", retry: true };
   }
 
-  const updated = await db.update(expenses).set(values).where(eq(expenses.id, id)).returning({ id: expenses.id });
+  // A voucher refund is changed on its voucher page, never here.
+  const updated = await db
+    .update(expenses)
+    .set(values)
+    .where(and(eq(expenses.id, id), eq(expenses.kind, "expense")))
+    .returning({ id: expenses.id });
   if (updated.length === 0) return { error: "This expense no longer exists." };
   return { id };
 }

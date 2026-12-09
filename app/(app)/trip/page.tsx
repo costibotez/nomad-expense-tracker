@@ -1,5 +1,6 @@
 import { desc, sql } from "drizzle-orm";
-import { Download, GripVertical, Link2, LogOut, Plus } from "lucide-react";
+import { ChevronRight, Download, GripVertical, Link2, LogOut, Plus, Ticket } from "lucide-react";
+import Link from "next/link";
 import { createShareLink, logout, reorderLegs } from "@/app/actions";
 import { FamilyMark } from "@/components/family-mark";
 import { LegForm } from "@/components/leg-form";
@@ -12,9 +13,10 @@ import { daysBetween, formatEuro, formatShortDate } from "@/lib/format";
 import { DEMO_MODE } from "@/lib/demo";
 import { COUNTRY_OPTIONS, CURRENCY_OPTIONS, currencyName } from "@/lib/places";
 import { getLegs, serverToday } from "@/lib/queries";
+import { voucherBalances } from "@/lib/vouchers";
 
 export default async function TripPage() {
-  const [legs, totals, links] = await Promise.all([
+  const [legs, totals, links, vouchers] = await Promise.all([
     getLegs(),
     db
       .select({
@@ -24,9 +26,12 @@ export default async function TripPage() {
       .from(expenses)
       .groupBy(expenses.legId),
     db.select().from(shareLinks).orderBy(desc(shareLinks.createdAt)),
+    voucherBalances(),
   ]);
   const spent = new Map(totals.map((t) => [t.legId, Number(t.total)]));
   const today = serverToday();
+  const openVouchers = vouchers.filter((v) => v.left > 0 && (!v.expiresOn || v.expiresOn >= today));
+  const voucherLeftEur = openVouchers.reduce((sum, v) => sum + v.left / v.rate, 0);
 
   // The card shows the leg you are in, or the next one before the trip starts.
   const current = legs.find((l) => l.startDate <= today && today <= l.endDate);
@@ -149,6 +154,25 @@ export default async function TripPage() {
         </li>
         }
       />
+
+      <Link
+        href="/vouchers"
+        id="vouchers"
+        className="card flex scroll-mt-4 items-center gap-3 p-5"
+      >
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-full border border-dashed border-brand text-brand">
+          <Ticket size={20} strokeWidth={1.75} aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">Vouchers</span>
+          <span className="block text-sm text-muted">
+            {openVouchers.length > 0
+              ? `${openVouchers.length} open · ${formatEuro(voucherLeftEur)} left to spend`
+              : "Refunds you got as credit instead of money"}
+          </span>
+        </span>
+        <ChevronRight size={20} className="shrink-0 text-muted" aria-hidden />
+      </Link>
 
       <section id="share" aria-labelledby="share-heading" className="card scroll-mt-4 overflow-hidden">
         <div className="flex gap-3 p-5">

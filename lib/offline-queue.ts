@@ -14,6 +14,8 @@ export type QueuedExpense = {
   note: string;
   legId: string;
   rate: string;
+  voucherId?: string;
+  voucherAmount?: string;
   queuedAt: string;
   /** Set when the server refused the expense. It stays until it is discarded. */
   error?: string;
@@ -122,8 +124,8 @@ async function run() {
     if (item.error) continue;
     let response: Response;
     try {
-      const { clientId, amount, currency, category, date, note, legId, rate } = item;
-      const body = { clientId, amount, currency, category, date, note, legId, rate };
+      const { clientId, amount, currency, category, date, note, legId, rate, voucherId, voucherAmount } = item;
+      const body = { clientId, amount, currency, category, date, note, legId, rate, voucherId, voucherAmount };
       response = await fetch("/api/expenses", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

@@ -6,8 +6,9 @@ import { useOnline } from "@/components/offline-sync";
 import { Hero } from "@/components/ui";
 import { CategoryIcon } from "@/lib/icons";
 import { CATEGORIES, CURRENCIES } from "@/lib/constants";
-import { formatEuro, formatShortDate, isIsoDate } from "@/lib/format";
+import { formatAmount, formatEuro, formatShortDate, isIsoDate } from "@/lib/format";
 import { enqueueExpense, isNetworkError } from "@/lib/offline-queue";
+import type { FormVoucher } from "@/lib/vouchers";
 
 export type FormLeg = {
   id: number;
@@ -28,6 +29,8 @@ export type FormExpense = {
   note: string;
   legId: number | null;
   rate: string;
+  voucherId?: number | null;
+  voucherAmount?: string | null;
 };
 
 function localToday() {
@@ -59,12 +62,14 @@ const field = (formData: FormData, key: string) => {
 
 export function ExpenseForm({
   legs,
+  vouchers = [],
   expense,
   serverToday,
   title,
   headerAction,
 }: {
   legs: FormLeg[];
+  vouchers?: FormVoucher[];
   expense?: FormExpense;
   serverToday: string;
   title: string;
@@ -87,6 +92,10 @@ export function ExpenseForm({
     expense && expense.currency !== "EUR" ? trimRate(Number(expense.rate)) : null,
   );
   const [lookup, setLookup] = useState<Lookup | null>(null);
+  const [voucherChoice, setVoucherChoice] = useState<number | null>(expense?.voucherId ?? null);
+  const [voucherAmountChoice, setVoucherAmountChoice] = useState<string | null>(
+    expense?.voucherAmount ? String(Number(expense.voucherAmount)) : null,
+  );
 
   const online = useOnline();
 
@@ -109,6 +118,8 @@ export function ExpenseForm({
       note: field(formData, "note").slice(0, 300),
       legId: field(formData, "legId"),
       rate: field(formData, "currency") === "EUR" ? "" : field(formData, "rate"),
+      voucherId: field(formData, "voucherId"),
+      voucherAmount: field(formData, "voucherAmount"),
     });
     // A clean form for the next expense, as after an online save.
     setAmount("");
@@ -118,6 +129,8 @@ export function ExpenseForm({
     setLegChoice(undefined);
     setCurrencyChoice(null);
     setRateChoice(null);
+    setVoucherChoice(null);
+    setVoucherAmountChoice(null);
     return { queued: true };
   }
 
@@ -170,6 +183,18 @@ export function ExpenseForm({
   const amountNumber = parseNumber(amount);
   const euro =
     Number.isFinite(amountNumber) && Number.isFinite(rate) && rate > 0 ? amountNumber / rate : null;
+
+  // The part of a booking a voucher pays for, in the voucher currency. It never goes past what is left.
+  const voucher = vouchers.find((v) => v.id === voucherChoice) ?? null;
+  let voucherDefault = "";
+  if (voucher && Number.isFinite(amountNumber)) {
+    const inVoucherCurrency =
+      voucher.currency === currency ? amountNumber : euro !== null ? euro * voucher.rate : NaN;
+    if (Number.isFinite(inVoucherCurrency)) {
+      voucherDefault = String(Math.round(Math.min(inVoucherCurrency, voucher.left) * 100) / 100);
+    }
+  }
+  const voucherAmountText = voucherAmountChoice ?? voucherDefault;
 
   let rateHint = "";
   if (currency !== "EUR") {
@@ -335,6 +360,47 @@ export function ExpenseForm({
       )}
 
       </div>
+
+      {vouchers.length > 0 && (
+        <div className="card flex flex-col gap-4 p-4">
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            Paid with a voucher
+            <select
+              className="field"
+              name="voucherId"
+              value={voucherChoice ?? ""}
+              onChange={(e) => {
+                setVoucherChoice(e.target.value ? Number(e.target.value) : null);
+                setVoucherAmountChoice(null);
+              }}
+            >
+              <option value="">No voucher</option>
+              {vouchers.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.issuer}: {formatAmount(v.left, v.currency)} left
+                </option>
+              ))}
+            </select>
+          </label>
+          {voucher && (
+            <label className="flex flex-col gap-1 text-sm font-medium">
+              Taken from the voucher in {voucher.currency}
+              <input
+                className="field tabular"
+                name="voucherAmount"
+                inputMode="decimal"
+                autoComplete="off"
+                value={voucherAmountText}
+                onChange={(e) => setVoucherAmountChoice(e.target.value)}
+              />
+              <span className="text-xs font-normal text-muted">
+                The booking still counts as spending in full. The voucher was already counted as a refund
+                {voucher.expiresOn ? `. It expires on ${formatShortDate(voucher.expiresOn)}` : ""}.
+              </span>
+            </label>
+          )}
+        </div>
+      )}
 
       {state && "queued" in state && (
         <p role="status" className="card px-5 py-3 text-sm">

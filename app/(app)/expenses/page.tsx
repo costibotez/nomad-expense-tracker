@@ -38,6 +38,9 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
     day.total += Number(row.amountEur);
   }
   const total = rows.reduce((sum, r) => sum + Number(r.amountEur), 0);
+  // Voucher refunds lower the total but are not expenses of their own.
+  const expenseCount = rows.filter((r) => r.kind === "expense").length;
+  const refundCount = rows.length - expenseCount;
   const filtered = filters.length > 0;
 
   return (
@@ -58,7 +61,8 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
         <p className="mt-6 text-xs text-hero-muted">{filtered ? "Matching these filters" : "All expenses"}</p>
         <p className="tabular text-[40px] leading-tight font-semibold tracking-tight">{formatEuro(total)}</p>
         <p className="tabular text-sm text-hero-muted">
-          {rows.length} {rows.length === 1 ? "expense" : "expenses"}
+          {expenseCount} {expenseCount === 1 ? "expense" : "expenses"}
+          {refundCount > 0 && ` · ${refundCount} voucher ${refundCount === 1 ? "refund" : "refunds"}`}
         </p>
       </Hero>
 

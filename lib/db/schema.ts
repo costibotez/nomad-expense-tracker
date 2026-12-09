@@ -10,6 +10,26 @@ export const legs = pgTable("legs", {
   currency: text("currency").notNull(),
 });
 
+/**
+ * Credit given back instead of money, such as an airline voucher for a refunded
+ * flight. Saving one also writes a refund row in expenses with a negative
+ * amount, so every total counts the refund. Bookings paid with it lower its balance.
+ */
+export const vouchers = pgTable("vouchers", {
+  id: serial("id").primaryKey(),
+  // Who gave it, such as the airline.
+  issuer: text("issuer").notNull(),
+  currency: text("currency").notNull(),
+  // The value of the voucher in its own currency.
+  amount: numeric("amount", { precision: 16, scale: 2 }).notNull(),
+  // Units of the voucher currency per one euro on the day it was issued.
+  rate: numeric("rate", { precision: 20, scale: 8 }).notNull(),
+  issuedOn: date("issued_on").notNull(),
+  expiresOn: date("expires_on"),
+  note: text("note").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const expenses = pgTable(
   "expenses",
   {
@@ -25,10 +45,20 @@ export const expenses = pgTable(
     rate: numeric("rate", { precision: 20, scale: 8 }).notNull(),
     amountEur: numeric("amount_eur", { precision: 14, scale: 2 }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // "expense" for money spent, "refund" for the credit row of a voucher.
+    kind: text("kind").notNull().default("expense"),
+    // On a refund, its voucher. On an expense, the voucher that paid for part or all of it.
+    voucherId: integer("voucher_id").references(() => vouchers.id, { onDelete: "set null" }),
+    // How much of the voucher this expense used, in the voucher currency.
+    voucherAmount: numeric("voucher_amount", { precision: 16, scale: 2 }),
     // Set by the phone for an expense logged offline, so a sync that is sent twice adds it once.
     clientId: text("client_id").unique(),
   },
-  (t) => [index("expenses_date_idx").on(t.date), index("expenses_leg_idx").on(t.legId)],
+  (t) => [
+    index("expenses_date_idx").on(t.date),
+    index("expenses_leg_idx").on(t.legId),
+    index("expenses_voucher_idx").on(t.voucherId),
+  ],
 );
 
 /** Each row is one read-only link to the totals. Deleting the row switches the link off. */
@@ -49,3 +79,4 @@ export const settings = pgTable("settings", {
 
 export type Leg = typeof legs.$inferSelect;
 export type Expense = typeof expenses.$inferSelect;
+export type Voucher = typeof vouchers.$inferSelect;

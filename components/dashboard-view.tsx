@@ -13,7 +13,8 @@ import { currencyName } from "@/lib/places";
 import { getLegs, NO_LEG, serverToday } from "@/lib/queries";
 
 const total = sql<string>`coalesce(sum(${expenses.amountEur}), 0)`;
-const count = sql<number>`count(*)::int`;
+// A voucher refund lowers the totals but is not an expense of its own.
+const count = sql<number>`(count(*) filter (where ${expenses.kind} = 'expense'))::int`;
 const month = sql<string>`to_char(${expenses.date}, 'YYYY-MM')`;
 
 /** Days of a date range that have already happened, counting today. */

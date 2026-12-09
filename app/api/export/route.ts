@@ -1,7 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { categoryOf } from "@/lib/constants";
 import { db } from "@/lib/db";
-import { expenses, legs } from "@/lib/db/schema";
+import { expenses, legs, vouchers } from "@/lib/db/schema";
 
 function cell(value: string | number) {
   let s = String(value);
@@ -22,12 +22,17 @@ export async function GET() {
       amountEur: expenses.amountEur,
       country: legs.country,
       cities: legs.cities,
+      kind: expenses.kind,
+      voucherAmount: expenses.voucherAmount,
+      voucherIssuer: vouchers.issuer,
+      voucherCurrency: vouchers.currency,
     })
     .from(expenses)
     .leftJoin(legs, eq(expenses.legId, legs.id))
+    .leftJoin(vouchers, eq(expenses.voucherId, vouchers.id))
     .orderBy(asc(expenses.date), asc(expenses.id));
 
-  const header = ["Date", "Country", "Cities", "Category", "Note", "Amount", "Currency", "Rate per euro", "Amount in euro"];
+  const header = ["Date", "Country", "Cities", "Category", "Note", "Amount", "Currency", "Rate per euro", "Amount in euro", "Type", "Voucher", "Taken from voucher"];
   const lines = [header.join(",")].concat(
     rows.map((r) =>
       [
@@ -40,6 +45,9 @@ export async function GET() {
         r.currency,
         Number(r.rate),
         r.amountEur,
+        r.kind === "refund" ? "Voucher refund" : "Expense",
+        cell(r.voucherIssuer ?? ""),
+        r.kind === "expense" && r.voucherAmount ? `${r.voucherAmount} ${r.voucherCurrency}` : "",
       ].join(","),
     ),
   );

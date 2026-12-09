@@ -12,13 +12,13 @@
  * Signing out clears every saved screen, so the phone keeps no figures.
  */
 
-const VERSION = "v1";
+const VERSION = "v2";
 const PAGES = `pages-${VERSION}`;
 const ASSETS = `assets-${VERSION}`;
 const MAX_ASSETS = 400;
 
 // The screens worth keeping. Detail, share and setup screens need the network.
-const APP_PAGES = new Set(["/", "/dashboard", "/expenses", "/trip"]);
+const APP_PAGES = new Set(["/", "/dashboard", "/expenses", "/trip", "/vouchers"]);
 const STATIC_FILES = new Set([
   "/manifest.webmanifest",
   "/icon.svg",

@@ -29,6 +29,13 @@
       "when": 1796807011221,
       "tag": "0003_offline_client_id",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796808017722,
+      "tag": "0004_vouchers",
+      "breakpoints": true
     }
   ]
 }

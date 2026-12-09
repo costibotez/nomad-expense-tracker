@@ -79,6 +79,13 @@ Nine months on the road through nine countries means nine currencies. Every one 
 - **Repeat in one tap**: each recent expense has a repeat button that adds it again dated today, with the leg and rate for the new day. An **Undo** link covers a slip of the thumb
 - **Swipe to delete**: swipe an expense to the left in the list to uncover a delete button. The swipe alone removes nothing
 
+### 🎟️ Vouchers for refunded bookings
+- A cancelled flight refunded as a voucher is added under **Trip → Vouchers** with its value, currency, issuer and expiry date
+- The voucher counts as money back: it lowers the totals of the category and leg you pick, and shows in the list as a refund
+- When you book with it, log the booking as usual and choose the voucher under **Paid with a voucher**. The booking counts as spending in full and the voucher balance goes down, so nothing is counted twice
+- Each voucher shows what is left, how much was used and when it expires. Vouchers that expire within 30 days are flagged
+- The spreadsheet export marks refunds and the voucher amount each booking used
+
 ### 💱 Currency conversion that never drifts
 - Eleven currencies: euro, dollar, Romanian leu, Thai baht, Vietnamese dong, Japanese yen, Chinese yuan, Uzbek som, Tajik somoni, Kyrgyz som and Kazakh tenge
 - The exchange rate is looked up **for the day of the expense** and saved with it, so old totals never shift when rates move

@@ -1,6 +1,6 @@
 import { asc, desc, eq } from "drizzle-orm";
 import { db } from "./db";
-import { expenses, legs, settings } from "./db/schema";
+import { expenses, legs, settings, vouchers } from "./db/schema";
 
 export function getLegs() {
   return db.select().from(legs).orderBy(asc(legs.startDate), asc(legs.id));
@@ -24,10 +24,19 @@ export const expenseRow = {
   amountEur: expenses.amountEur,
   country: legs.country,
   flag: legs.flag,
+  kind: expenses.kind,
+  voucherId: expenses.voucherId,
+  voucherAmount: expenses.voucherAmount,
+  voucherIssuer: vouchers.issuer,
+  voucherCurrency: vouchers.currency,
 };
 
 export function expensesWithLeg() {
-  return db.select(expenseRow).from(expenses).leftJoin(legs, eq(expenses.legId, legs.id));
+  return db
+    .select(expenseRow)
+    .from(expenses)
+    .leftJoin(legs, eq(expenses.legId, legs.id))
+    .leftJoin(vouchers, eq(expenses.voucherId, vouchers.id));
 }
 
 export function recentExpenses(limit: number) {

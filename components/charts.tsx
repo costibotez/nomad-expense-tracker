@@ -19,7 +19,7 @@ export function ColumnChart({ items, label }: { items: ColumnItem[]; label: stri
             </span>
             <span
               className="w-full max-w-7 rounded-t-lg rounded-b-sm bg-accent"
-              style={{ height: max > 0 ? `${(item.value / max) * 80}%` : 0 }}
+              style={{ height: max > 0 ? `${(Math.max(0, item.value) / max) * 80}%` : 0 }}
             />
           </li>
         ))}

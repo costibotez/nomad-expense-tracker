@@ -147,6 +147,27 @@ input:focus-visible {
   border-radius: 24px;
 }
 
+/* A voucher drawn as a ticket: notches on both sides and a perforated tear line.
+   The notches are holes cut by a mask, so they show whatever is behind the card. */
+.voucher-ticket {
+  position: relative;
+  background:
+    radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--brand) 12%, transparent), transparent 60%),
+    var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  --notch: 11px;
+  --notch-y: calc(100% - 62px);
+  mask:
+    radial-gradient(circle var(--notch) at 0 var(--notch-y), transparent 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% var(--notch-y), transparent 98%, #000) right / 51% 100% no-repeat;
+}
+
+.voucher-perforation {
+  margin: 0 calc(var(--notch) + 6px);
+  border-top: 2px dashed var(--line);
+}
+
 /* The silver trip card. */
 .trip-card {
   position: relative;

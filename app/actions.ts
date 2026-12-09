@@ -1,18 +1,19 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
-import { and, asc, eq, gte, lte } from "drizzle-orm";
+import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { isCorrectPassword, isValidSession, SESSION_COOKIE, sessionToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { DEMO_MODE, DEMO_NOTICE } from "@/lib/demo";
-import { expenses, legs, settings, shareLinks } from "@/lib/db/schema";
+import { expenses, legs, settings, shareLinks, vouchers } from "@/lib/db/schema";
 import { isIsoDate } from "@/lib/format";
 import { countryByCode, isCurrencyCode } from "@/lib/places";
 import { fetchRate } from "@/lib/rates";
-import { saveExpenseInput } from "@/lib/save-expense";
+import { parseNumber, saveExpenseInput } from "@/lib/save-expense";
+import { CATEGORY_IDS } from "@/lib/constants";
 import sampleTrip from "@/lib/sample-trip.json";
 
 export type FormState = { error?: string } | undefined;
@@ -115,6 +116,8 @@ export async function saveExpense(_prev: FormState, formData: FormData): Promise
     note: text(formData, "note"),
     legId: text(formData, "legId"),
     rate: text(formData, "rate"),
+    voucherId: text(formData, "voucherId"),
+    voucherAmount: text(formData, "voucherAmount"),
   });
   if ("error" in result) return { error: result.error };
 
@@ -133,7 +136,10 @@ export async function repeatExpense(formData: FormData) {
   const dateRaw = text(formData, "date");
   const date = isIsoDate(dateRaw) ? dateRaw : new Date().toISOString().slice(0, 10);
 
-  const [source] = Number.isInteger(id) ? await db.select().from(expenses).where(eq(expenses.id, id)) : [];
+  const [source] = Number.isInteger(id)
+    ? await db.select().from(expenses).where(and(eq(expenses.id, id), eq(expenses.kind, "expense")))
+    : [];
+  // A voucher refund is not something to repeat.
   if (!source) redirect("/");
 
   const [leg] = await db
@@ -174,7 +180,15 @@ export async function deleteExpense(formData: FormData) {
   refuseInDemo(text(formData, "back") === "add" ? "/" : "/expenses");
   const id = Number(text(formData, "id"));
   if (Number.isInteger(id)) {
-    await db.delete(expenses).where(eq(expenses.id, id));
+    const [row] = await db
+      .delete(expenses)
+      .where(eq(expenses.id, id))
+      .returning({ kind: expenses.kind, voucherId: expenses.voucherId });
+    // The refund row is the voucher in the totals. Deleting it deletes the voucher too.
+    if (row?.kind === "refund" && row.voucherId !== null) {
+      await db.update(expenses).set({ voucherAmount: null }).where(eq(expenses.voucherId, row.voucherId));
+      await db.delete(vouchers).where(eq(vouchers.id, row.voucherId));
+    }
   }
   revalidatePath("/", "layout");
   // Undoing a repeat on the Add screen stays on the Add screen.
@@ -295,4 +309,122 @@ export async function revokeShareLink(formData: FormData) {
     await db.delete(shareLinks).where(eq(shareLinks.id, id));
   }
   revalidatePath("/trip");
+}
+
+/**
+ * Saves a voucher and its refund row. The refund row carries the voucher value
+ * as a negative amount, so the totals count the money as given back.
+ */
+export async function saveVoucher(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireSession();
+  if (DEMO_MODE) return { error: DEMO_NOTICE };
+
+  const idRaw = text(formData, "id");
+  const id = idRaw ? Number(idRaw) : null;
+  const issuer = text(formData, "issuer").slice(0, 80);
+  const amount = parseNumber(text(formData, "amount"));
+  const currency = text(formData, "currency");
+  const issuedOn = text(formData, "issuedOn");
+  const expiresOn = text(formData, "expiresOn");
+  const category = text(formData, "category");
+  const legRaw = text(formData, "legId");
+  const note = text(formData, "note").slice(0, 300);
+  const rateRaw = text(formData, "rate");
+
+  if (!issuer) return { error: "Enter who gave you the voucher." };
+  if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter the value of the voucher." };
+  if (amount >= 1e13) return { error: "That amount is too large." };
+  if (!isCurrencyCode(currency)) return { error: "Choose a currency." };
+  if (!isIsoDate(issuedOn)) return { error: "Choose the day you got the voucher." };
+  if (expiresOn && !isIsoDate(expiresOn)) return { error: "Choose a valid expiry date." };
+  if (expiresOn && expiresOn < issuedOn) return { error: "The voucher expires before it was issued." };
+  if (!CATEGORY_IDS.includes(category)) return { error: "Choose what the refund was for." };
+  if (id !== null && !Number.isInteger(id)) return { error: "Unknown voucher." };
+
+  let legId: number | null = null;
+  if (legRaw) {
+    legId = Number(legRaw);
+    const [leg] = Number.isInteger(legId) ? await db.select({ id: legs.id }).from(legs).where(eq(legs.id, legId)) : [];
+    if (!leg) return { error: "Choose a valid trip leg." };
+  }
+
+  let rate: number | null;
+  if (currency === "EUR") rate = 1;
+  else if (rateRaw) {
+    rate = parseNumber(rateRaw);
+    if (!Number.isFinite(rate) || rate <= 0) return { error: "The exchange rate must be above zero." };
+  } else {
+    rate = await fetchRate(currency, issuedOn);
+    if (!rate) return { error: `Could not look up the ${currency} rate. Type how many ${currency} one euro buys.` };
+  }
+
+  if (id !== null) {
+    const [usedRow] = await db
+      .select({ used: sql<string>`coalesce(sum(${expenses.voucherAmount}), 0)` })
+      .from(expenses)
+      .where(and(eq(expenses.voucherId, id), eq(expenses.kind, "expense")));
+    const used = Number(usedRow?.used ?? 0);
+    if (amount + 0.005 < used) {
+      return { error: `Bookings already used ${used.toFixed(2)} ${currency} of this voucher.` };
+    }
+  }
+
+  const voucherValues = {
+    issuer,
+    currency,
+    amount: amount.toFixed(2),
+    rate: rate.toFixed(8),
+    issuedOn,
+    expiresOn: expiresOn || null,
+    note,
+  };
+  const refundValues = {
+    kind: "refund",
+    date: issuedOn,
+    amount: (-amount).toFixed(2),
+    currency,
+    category,
+    note: `Voucher from ${issuer}`,
+    legId,
+    rate: rate.toFixed(8),
+    amountEur: (-Math.round((amount / rate) * 100) / 100).toFixed(2),
+  };
+
+  const missing = await db.transaction(async (tx) => {
+    let voucherId = id;
+    if (voucherId === null) {
+      const [row] = await tx.insert(vouchers).values(voucherValues).returning({ id: vouchers.id });
+      voucherId = row.id;
+    } else {
+      const updated = await tx.update(vouchers).set(voucherValues).where(eq(vouchers.id, voucherId)).returning({ id: vouchers.id });
+      if (updated.length === 0) return true;
+    }
+    const refund = await tx
+      .update(expenses)
+      .set(refundValues)
+      .where(and(eq(expenses.voucherId, voucherId), eq(expenses.kind, "refund")))
+      .returning({ id: expenses.id });
+    if (refund.length === 0) await tx.insert(expenses).values({ ...refundValues, voucherId });
+    return false;
+  });
+  if (missing) return { error: "This voucher no longer exists." };
+
+  revalidatePath("/", "layout");
+  redirect("/vouchers");
+}
+
+/** Removes a voucher and its refund. Bookings paid with it stay, without the voucher. */
+export async function deleteVoucher(formData: FormData) {
+  await requireSession();
+  refuseInDemo("/vouchers");
+  const id = Number(text(formData, "id"));
+  if (Number.isInteger(id)) {
+    await db.transaction(async (tx) => {
+      await tx.delete(expenses).where(and(eq(expenses.voucherId, id), eq(expenses.kind, "refund")));
+      await tx.update(expenses).set({ voucherAmount: null }).where(eq(expenses.voucherId, id));
+      await tx.delete(vouchers).where(eq(vouchers.id, id));
+    });
+  }
+  revalidatePath("/", "layout");
+  redirect("/vouchers");
 }
