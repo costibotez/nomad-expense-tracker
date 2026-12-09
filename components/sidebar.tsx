@@ -32,7 +32,7 @@ export function Sidebar() {
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col gap-7 border-r border-line bg-bg px-4 py-6 lg:flex">
       <Link href={routes.overview} className="press flex items-center gap-3 px-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/icon.svg" alt="" width={36} height={36} className="size-9 rounded-xl" />
+        <img src="/icon-192.png" alt="" width={36} height={36} className="size-9" />
         <span className="truncate text-lg font-bold tracking-tight">{APP_NAME}</span>
       </Link>
 

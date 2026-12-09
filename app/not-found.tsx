@@ -35,7 +35,7 @@ export default function NotFound() {
   return (
     <div className="landing">
       <header className="landing-header">
-        <Link href="/" className="landing-logo" aria-label="Nomad Expenses home"><Image src="/icon.svg" alt="" width={38} height={38} className="logo-mark" /><span>nomad<br />expenses</span></Link>
+        <Link href="/" className="landing-logo" aria-label="Nomad Expenses home"><Image src="/logo.png" alt="Nomad Expenses" width={131} height={40} className="logo-wordmark" /></Link>
         <div className="landing-header-actions">
           <Link className="landing-signin" href={routes.login}>Sign in</Link>
           <Link className="landing-nav-cta" href={routes.signup}>Get started <ArrowUpRight size={16} /></Link>
@@ -65,7 +65,7 @@ export default function NotFound() {
       <div className="section-wrap nf-note-wrap">
         <p className="nf-note"><Mail size={16} /><span>Followed a link that should work? <a href={CONTACT}>Send it to us</a> and we’ll fix it.</span></p>
       </div>
-      <footer className="landing-footer"><span>✳ &nbsp; NOMAD EXPENSES</span><div className="footer-links"><Link href="/legal/privacy">Privacy</Link><Link href="/legal/cookies">Cookies</Link><Link href="/legal/terms">Terms</Link><Link href="/legal/refunds">Refunds</Link><Link href="/security">Security</Link><a href="mailto:contact@nomad-developer.co.uk">Contact</a><CookiePreferences /></div><span>Made by <a href="https://www.nomad-developer.co.uk/">Nomad Developer</a></span></footer>
+      <footer className="landing-footer"><Image src="/logo-dark.png" alt="Nomad Expenses" width={105} height={32} className="footer-logo" /><div className="footer-links"><Link href="/legal/privacy">Privacy</Link><Link href="/legal/cookies">Cookies</Link><Link href="/legal/terms">Terms</Link><Link href="/legal/refunds">Refunds</Link><Link href="/security">Security</Link><a href="mailto:contact@nomad-developer.co.uk">Contact</a><CookiePreferences /></div><span>Made by <a href="https://www.nomad-developer.co.uk/">Nomad Developer</a></span></footer>
     </div>
   );
 }
