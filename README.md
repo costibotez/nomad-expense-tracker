@@ -263,6 +263,7 @@ Environment variables:
 |---|---|
 | `DATABASE_URL` | Postgres connection string. The Neon integration on Vercel sets it |
 | `DATABASE_URL_UNPOOLED` | Optional direct connection, preferred for migrations when present |
+| `SITE_URL` | Optional. The public address used in the sitemap, such as `https://expenses.nomadwealth.app`. On Vercel the production domain is used without it |
 | `APP_PASSWORD` | The password you type to open the app. Changing it signs every device out |
 | `ACCOUNTS` | Leave unset for a personal copy. `1` turns on accounts with email and password, for the hosted service, see below |
 | `SESSION_SECRET` | Accounts only, required. A random string of at least 32 characters that signs sign-in cookies. Optional on a personal copy |

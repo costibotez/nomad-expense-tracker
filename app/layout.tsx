@@ -2,10 +2,12 @@ import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import { FULL_NAME } from "@/lib/brand";
+import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 import "./landing.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: FULL_NAME,
   description: "Track travel spending across countries and currencies.",
   appleWebApp: { capable: true, title: "Expenses", statusBarStyle: "black-translucent" },
