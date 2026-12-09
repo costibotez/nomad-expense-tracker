@@ -8,7 +8,7 @@ import { ACCOUNTS } from "./auth";
  * what each Payment Link says, so keep the labels in step with the links.
  */
 
-/** The full price, shown crossed out while founder spots are left. */
+/** The full price, which applies once the founder spots are gone. */
 export const FULL_PRICE = process.env.PRICE_LABEL || "€19";
 
 /** The price for the first accounts. */
@@ -29,6 +29,16 @@ export const FOUNDER_URL = selling ? process.env.STRIPE_FOUNDER_LINK_URL || null
 export function paymentLinkIds() {
   return [process.env.STRIPE_PAYMENT_LINK_ID, process.env.STRIPE_FOUNDER_LINK_ID].filter((id): id is string => Boolean(id));
 }
+
+/**
+ * Lines under the price that are only true once they are switched on in Stripe:
+ * Adaptive Pricing shows each buyer the price in their own currency, and Stripe
+ * Tax with tax-inclusive prices keeps the shown price as the final price.
+ */
+export const PRICE_NOTES = [
+  process.env.CHECKOUT_LOCAL_CURRENCY === "1" ? "Shown in your own currency at checkout" : null,
+  process.env.PRICES_INCLUDE_TAX === "1" ? "Any sales tax included" : null,
+].filter((note): note is string => note !== null);
 
 /** Optional code that opens a free account, for people you invite. */
 export const SIGNUP_CODE = ACCOUNTS ? process.env.SIGNUP_CODE || null : null;

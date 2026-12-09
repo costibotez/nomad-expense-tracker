@@ -9,6 +9,7 @@
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs",
+    "purchases": "node --env-file-if-exists=.env.local scripts/purchases.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

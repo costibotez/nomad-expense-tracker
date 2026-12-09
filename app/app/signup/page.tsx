@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { FamilyMark } from "@/components/family-mark";
 import { RememberCheckout, SignupForm } from "@/components/signup-form";
 import { ACCOUNTS } from "@/lib/auth";
-import { SIGNUP_CODE } from "@/lib/billing";
+import { PRICE_NOTES, SIGNUP_CODE } from "@/lib/billing";
 import { getOffer } from "@/lib/offer";
 import { db } from "@/lib/db";
 import { purchases } from "@/lib/db/schema";
@@ -121,18 +121,14 @@ async function SignupBody({ searchParams }: Pick<PageProps<"/app/signup">, "sear
             )}
             <p className="flex items-baseline gap-2">
               <span className="tabular text-[40px] leading-none font-semibold tracking-tight">{offer.price}</span>
-              {offer.was && (
-                <s className="tabular text-lg text-hero-muted" aria-label={`instead of ${offer.was}`}>
-                  {offer.was}
-                </s>
-              )}
               <span className="text-sm text-hero-muted">once, for life</span>
             </p>
             {offer.spots && (
               <p className="mt-2 text-xs text-hero-muted">
-                The first {offer.spots.total} accounts pay {offer.price}. After that the price is {offer.was}.
+                Founder price for the first {offer.spots.total} accounts. {offer.fullPrice} after that.
               </p>
             )}
+            {PRICE_NOTES.length > 0 && <p className="mt-2 text-xs text-hero-muted">{PRICE_NOTES.join(". ")}.</p>}
             <ul className="mt-4 flex flex-col gap-2.5 text-sm">
               {INCLUDED.map((line) => (
                 <li key={line} className="flex gap-2.5">
