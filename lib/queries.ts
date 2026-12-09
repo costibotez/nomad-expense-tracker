@@ -1,8 +1,9 @@
 import { and, asc, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { CATEGORY_IDS } from "./constants";
+import { usableVouchers, voucherBalances } from "./vouchers";
 import { db } from "./db";
-import { expenses, legs, settings, shareLinks } from "./db/schema";
+import { expenses, legs, settings, shareLinks, vouchers } from "./db/schema";
 
 /*
  * Every read the screens make is cached per account, tagged with userTag, and
@@ -35,6 +36,11 @@ export async function getSettings(userId: number) {
   return rows[0];
 }
 
+/** The currency every total of the account is shown in. */
+export async function getHome(userId: number) {
+  return (await getSettings(userId))?.homeCurrency ?? "EUR";
+}
+
 export const expenseRow = {
   id: expenses.id,
   date: expenses.date,
@@ -44,9 +50,14 @@ export const expenseRow = {
   note: expenses.note,
   legId: expenses.legId,
   rate: expenses.rate,
-  amountEur: expenses.amountEur,
+  amountHome: expenses.amountHome,
   country: legs.country,
   flag: legs.flag,
+  kind: expenses.kind,
+  voucherId: expenses.voucherId,
+  voucherAmount: expenses.voucherAmount,
+  voucherIssuer: vouchers.issuer,
+  voucherCurrency: vouchers.currency,
 };
 
 /** The user's expenses joined to their leg. Pass extra conditions to narrow it. */
@@ -55,6 +66,7 @@ export function expensesWithLeg(userId: number, ...where: Parameters<typeof and>
     .select(expenseRow)
     .from(expenses)
     .leftJoin(legs, eq(expenses.legId, legs.id))
+    .leftJoin(vouchers, eq(expenses.voucherId, vouchers.id))
     .where(and(eq(expenses.userId, userId), ...where));
 }
 
@@ -94,11 +106,12 @@ export async function getExpense(userId: number, id: number) {
   return rows[0];
 }
 
-const total = sql<string>`coalesce(sum(${expenses.amountEur}), 0)`;
-const count = sql<number>`count(*)::int`;
+const total = sql<string>`coalesce(sum(${expenses.amountHome}), 0)`;
+// A voucher refund lowers the totals but is not an expense of its own.
+const count = sql<number>`(count(*) filter (where ${expenses.kind} = 'expense'))::int`;
 const month = sql<string>`to_char(${expenses.date}, 'YYYY-MM')`;
 
-/** Euro spent and number of expenses per leg. The null leg holds expenses tied to no leg. */
+/** Money spent, in the home currency, and number of expenses per leg. The null leg holds expenses tied to no leg. */
 export async function getLegTotals(userId: number) {
   "use cache";
   forUser(userId);
@@ -143,4 +156,36 @@ export async function serverToday() {
   "use cache";
   cacheLife("minutes");
   return new Date().toISOString().slice(0, 10);
+}
+
+/** Every voucher of the account with what is left on it. */
+export async function getVoucherBalances(userId: number) {
+  "use cache";
+  forUser(userId);
+  return voucherBalances(userId);
+}
+
+/** Vouchers a booking can still use on the given day, see usableVouchers. */
+export async function getUsableVouchers(userId: number, today: string, keepId: number | null = null, expenseId: number | null = null) {
+  "use cache";
+  forUser(userId);
+  return usableVouchers(userId, today, keepId, expenseId);
+}
+
+/** One voucher with its refund row and the bookings paid with it, for its page. */
+export async function getVoucherDetail(userId: number, id: number) {
+  "use cache";
+  forUser(userId);
+  const [[voucher], [refund], bookings] = await Promise.all([
+    db.select().from(vouchers).where(and(eq(vouchers.id, id), eq(vouchers.userId, userId))),
+    db
+      .select()
+      .from(expenses)
+      .where(and(eq(expenses.voucherId, id), eq(expenses.userId, userId), eq(expenses.kind, "refund"))),
+    expensesWithLeg(userId, eq(expenses.voucherId, id), eq(expenses.kind, "expense")).orderBy(
+      desc(expenses.date),
+      desc(expenses.id),
+    ),
+  ]);
+  return { voucher, refund, bookings };
 }

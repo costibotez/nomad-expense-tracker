@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { Nav } from "@/components/nav";
+import { OfflineSync } from "@/components/offline-sync";
 import { RouteTransition } from "@/components/route-transition";
 import { Sidebar } from "@/components/sidebar";
 
@@ -20,6 +21,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <Nav />
         <RouteTransition />
       </Suspense>
+      <OfflineSync serviceWorker={process.env.NODE_ENV === "production"} />
     </>
   );
 }

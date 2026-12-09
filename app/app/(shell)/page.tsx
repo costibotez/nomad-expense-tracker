@@ -1,11 +1,12 @@
 import { ExpenseForm } from "@/components/expense-form";
 import { ExpenseRow } from "@/components/expense-row";
+import { PendingExpenses } from "@/components/pending-expenses";
 import { RepeatButton } from "@/components/repeat-button";
 import { columns } from "@/components/ui";
 import { deleteExpense } from "@/app/actions";
 import { categoryOf } from "@/lib/constants";
-import { formatAmount, formatEuro, formatShortDate } from "@/lib/format";
-import { getExpenseWithLeg, getLegs, getRecentExpenses, serverToday } from "@/lib/queries";
+import { formatAmount, formatMoney, formatShortDate } from "@/lib/format";
+import { getExpenseWithLeg, getHome, getLegs, getRecentExpenses, getUsableVouchers, serverToday } from "@/lib/queries";
 import { requireUser } from "@/lib/session";
 
 export default async function AddPage({ searchParams }: PageProps<"/app">) {
@@ -13,10 +14,13 @@ export default async function AddPage({ searchParams }: PageProps<"/app">) {
   const savedId = typeof params.saved === "string" ? Number(params.saved) : NaN;
 
   const userId = await requireUser();
-  const [legs, recent, saved] = await Promise.all([
+  const today = await serverToday();
+  const [legs, recent, saved, vouchers, home] = await Promise.all([
     getLegs(userId),
     getRecentExpenses(userId, 5),
     Number.isInteger(savedId) ? getExpenseWithLeg(userId, savedId) : undefined,
+    getUsableVouchers(userId, today),
+    getHome(userId),
   ]);
   const repeated = params.repeated === "1";
 
@@ -24,7 +28,14 @@ export default async function AddPage({ searchParams }: PageProps<"/app">) {
     <div className={columns.page}>
       <div className={columns.side}>
         {/* The key gives a clean form after each save. */}
-        <ExpenseForm key={saved?.id ?? "new"} legs={legs} serverToday={await serverToday()} title="Add expense" />
+        <ExpenseForm
+          key={saved?.id ?? "new"}
+          legs={legs}
+          vouchers={vouchers}
+          homeCurrency={home}
+          serverToday={today}
+          title="Add expense"
+        />
       </div>
 
       <div className={columns.main}>
@@ -33,7 +44,9 @@ export default async function AddPage({ searchParams }: PageProps<"/app">) {
             <p>
               {repeated ? "Added again" : "Saved"} {categoryOf(saved.category).label.toLowerCase()}:{" "}
               <strong className="tabular">{formatAmount(Number(saved.amount), saved.currency)}</strong>
-              {saved.currency !== "EUR" && <span className="tabular"> ({formatEuro(Number(saved.amountEur))})</span>}
+              {saved.currency !== home && (
+                <span className="tabular"> ({formatMoney(Number(saved.amountHome), home)})</span>
+              )}
             </p>
             {repeated && (
               <form action={deleteExpense}>
@@ -47,6 +60,8 @@ export default async function AddPage({ searchParams }: PageProps<"/app">) {
           </div>
         )}
 
+        <PendingExpenses home={home} />
+
         {recent.length > 0 && (
           <section aria-labelledby="recent-heading">
             <h2 id="recent-heading" className="mb-1 px-1 text-sm font-medium text-muted">
@@ -57,12 +72,16 @@ export default async function AddPage({ searchParams }: PageProps<"/app">) {
               {recent.map((e) => (
                 <li key={e.id} className="flex items-center">
                   <div className="min-w-0 flex-1">
-                    <ExpenseRow expense={e} detail={formatShortDate(e.date)} />
+                    <ExpenseRow expense={e} detail={formatShortDate(e.date)} home={home} />
                   </div>
-                  <RepeatButton
-                    id={e.id}
-                    label={`Add ${categoryOf(e.category).label.toLowerCase()} ${formatAmount(Number(e.amount), e.currency)} again today`}
-                  />
+                  {e.kind === "expense" ? (
+                    <RepeatButton
+                      id={e.id}
+                      label={`Add ${categoryOf(e.category).label.toLowerCase()} ${formatAmount(Number(e.amount), e.currency)} again today`}
+                    />
+                  ) : (
+                    <span className="mr-2 size-11 shrink-0" aria-hidden />
+                  )}
                 </li>
               ))}
             </ul>

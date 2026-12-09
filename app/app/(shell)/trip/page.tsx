@@ -1,25 +1,31 @@
 import { routes } from "@/lib/routes";
-import { Download, GripVertical, Link2, LogOut, Plus } from "lucide-react";
+import { ChevronRight, Download, GripVertical, Link2, LogOut, Plus, Ticket } from "lucide-react";
+import Link from "next/link";
 import { createShareLink, logout, reorderLegs } from "@/app/actions";
 import { FamilyMark } from "@/components/family-mark";
+import { HomeCurrencyForm } from "@/components/home-currency-form";
 import { LegForm } from "@/components/leg-form";
 import { ShareLinkRow } from "@/components/share-link-row";
 import { SortableList } from "@/components/sortable-list";
 import { columns, Hero, TripCard } from "@/components/ui";
-import { daysBetween, formatEuro, formatShortDate } from "@/lib/format";
+import { daysBetween, formatMoney, formatShortDate } from "@/lib/format";
 import { COUNTRY_OPTIONS, CURRENCY_OPTIONS, currencyName } from "@/lib/places";
-import { getLegs, getLegTotals, getShareLinks, serverToday } from "@/lib/queries";
+import { getHome, getLegs, getLegTotals, getShareLinks, getVoucherBalances, serverToday } from "@/lib/queries";
 import { requireUser } from "@/lib/session";
 
 export default async function TripPage() {
   const userId = await requireUser();
-  const [legs, totals, links] = await Promise.all([
+  const [legs, totals, links, vouchers, home] = await Promise.all([
     getLegs(userId),
     getLegTotals(userId),
     getShareLinks(userId),
+    getVoucherBalances(userId),
+    getHome(userId),
   ]);
   const spent = new Map(totals.map((t) => [t.legId, Number(t.total)]));
   const today = await serverToday();
+  const openVouchers = vouchers.filter((v) => v.left > 0 && (!v.expiresOn || v.expiresOn >= today));
+  const voucherLeftHome = openVouchers.reduce((sum, v) => sum + v.left / v.rate, 0);
 
   // The card shows the leg you are in, or the next one before the trip starts.
   const current = legs.find((l) => l.startDate <= today && today <= l.endDate);
@@ -61,7 +67,7 @@ export default async function TripPage() {
                       : ` · starts in ${daysBetween(today, featured.startDate) - 1} days`}
                   </p>
                 </div>
-                <p className="tabular shrink-0 text-sm font-semibold">{formatEuro(spent.get(featured.id) ?? 0)}</p>
+                <p className="tabular shrink-0 text-sm font-semibold">{formatMoney(spent.get(featured.id) ?? 0, home)}</p>
               </div>
             </>
           )}
@@ -112,7 +118,7 @@ export default async function TripPage() {
                         · {days} {days === 1 ? "day" : "days"} · {leg.currency}
                       </span>
                     </span>
-                    <span className="tabular text-sm font-semibold">{formatEuro(spent.get(leg.id) ?? 0)}</span>
+                    <span className="tabular text-sm font-semibold">{formatMoney(spent.get(leg.id) ?? 0, home)}</span>
                     {legs.length > 1 && (
                       <button
                         type="button"
@@ -145,6 +151,28 @@ export default async function TripPage() {
             </details>
           </li>
           }
+        />
+
+        <Link href={routes.vouchers} id="vouchers" className="card flex scroll-mt-4 items-center gap-3 p-5">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-full border border-dashed border-brand text-brand">
+            <Ticket size={20} strokeWidth={1.75} aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">Vouchers</span>
+            <span className="block text-sm text-muted">
+              {openVouchers.length > 0
+                ? `${openVouchers.length} open · ${formatMoney(voucherLeftHome, home)} left to spend`
+                : "Refunds you got as credit instead of money"}
+            </span>
+          </span>
+          <ChevronRight size={20} className="shrink-0 text-muted" aria-hidden />
+        </Link>
+
+        <HomeCurrencyForm
+          home={home}
+          main={CURRENCY_OPTIONS.main}
+          other={CURRENCY_OPTIONS.other}
+          hasExpenses={totals.length > 0}
         />
 
         <section id="share" aria-labelledby="share-heading" className="card scroll-mt-4 overflow-hidden">

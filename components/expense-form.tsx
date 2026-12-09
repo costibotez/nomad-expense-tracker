@@ -1,11 +1,14 @@
 "use client";
 
 import { useActionState, useEffect, useState, useSyncExternalStore } from "react";
-import { saveExpense } from "@/app/actions";
+import { saveExpense, type FormState } from "@/app/actions";
+import { useOnline } from "@/components/offline-sync";
 import { Hero } from "@/components/ui";
 import { CategoryIcon } from "@/lib/icons";
 import { CATEGORIES, CURRENCIES } from "@/lib/constants";
-import { formatEuro, formatShortDate } from "@/lib/format";
+import { formatAmount, formatMoney, formatShortDate, isIsoDate } from "@/lib/format";
+import { enqueueExpense, isNetworkError } from "@/lib/offline-queue";
+import type { FormVoucher } from "@/lib/vouchers";
 
 export type FormLeg = {
   id: number;
@@ -26,6 +29,8 @@ export type FormExpense = {
   note: string;
   legId: number | null;
   rate: string;
+  voucherId?: number | null;
+  voucherAmount?: string | null;
 };
 
 function localToday() {
@@ -48,20 +53,31 @@ function trimRate(rate: number) {
 
 type Lookup = { key: string; rate: number | null };
 
+type State = FormState | { queued: true };
+
+const field = (formData: FormData, key: string) => {
+  const value = formData.get(key);
+  return typeof value === "string" ? value.trim() : "";
+};
+
 export function ExpenseForm({
   legs,
+  vouchers = [],
+  homeCurrency,
   expense,
   serverToday,
   title,
   headerAction,
 }: {
   legs: FormLeg[];
+  vouchers?: FormVoucher[];
+  /** The currency totals are shown in. Rates are per one unit of it. */
+  homeCurrency: string;
   expense?: FormExpense;
   serverToday: string;
   title: string;
   headerAction?: React.ReactNode;
 }) {
-  const [state, action, pending] = useActionState(saveExpense, undefined);
 
   // The phone knows the local calendar date, the server only knows its own.
   const today = useSyncExternalStore(subscribeNever, localToday, () => serverToday);
@@ -76,23 +92,79 @@ export function ExpenseForm({
   );
   const [currencyChoice, setCurrencyChoice] = useState<string | null>(expense?.currency ?? null);
   const [rateChoice, setRateChoice] = useState<string | null>(
-    expense && expense.currency !== "EUR" ? trimRate(Number(expense.rate)) : null,
+    expense && expense.currency !== homeCurrency ? trimRate(Number(expense.rate)) : null,
   );
   const [lookup, setLookup] = useState<Lookup | null>(null);
+  const [voucherChoice, setVoucherChoice] = useState<number | null>(expense?.voucherId ?? null);
+  const [voucherAmountChoice, setVoucherAmountChoice] = useState<string | null>(
+    expense?.voucherAmount ? String(Number(expense.voucherAmount)) : null,
+  );
+
+  const online = useOnline();
+
+  /**
+   * Without a connection a new expense is kept on the phone and sent later.
+   * The server checks it again then, so this only catches the obvious slips.
+   */
+  function keepOnPhone(formData: FormData): State {
+    const amountText = field(formData, "amount");
+    const date = field(formData, "date");
+    const category = field(formData, "category");
+    if (!(parseNumber(amountText) > 0)) return { error: "Enter an amount above zero." };
+    if (!category) return { error: "Choose a category." };
+    if (!isIsoDate(date)) return { error: "Choose a valid date." };
+    enqueueExpense({
+      amount: amountText,
+      currency: field(formData, "currency"),
+      category,
+      date,
+      note: field(formData, "note").slice(0, 300),
+      legId: field(formData, "legId"),
+      rate: field(formData, "currency") === homeCurrency ? "" : field(formData, "rate"),
+      home: homeCurrency,
+      voucherId: field(formData, "voucherId"),
+      voucherAmount: field(formData, "voucherAmount"),
+    });
+    // A clean form for the next expense, as after an online save.
+    setAmount("");
+    setCategory("");
+    setNote("");
+    setDateChoice(null);
+    setLegChoice(undefined);
+    setCurrencyChoice(null);
+    setRateChoice(null);
+    setVoucherChoice(null);
+    setVoucherAmountChoice(null);
+    return { queued: true };
+  }
+
+  const [state, action, pending] = useActionState(async (prev: State, formData: FormData): Promise<State> => {
+    if (!navigator.onLine) {
+      if (expense) return { error: "You are offline. Changes to a saved expense need a connection." };
+      return keepOnPhone(formData);
+    }
+    try {
+      return await saveExpense(prev && "queued" in prev ? undefined : prev, formData);
+    } catch (error) {
+      // The phone thought it was online, but the request never reached the server.
+      if (!expense && isNetworkError(error)) return keepOnPhone(formData);
+      throw error;
+    }
+  }, undefined);
 
   const date = dateChoice ?? today;
   const legByDate = legs.find((l) => l.startDate <= date && date <= l.endDate) ?? null;
   const legId = legChoice === undefined ? (legByDate?.id ?? null) : legChoice;
   const leg = legs.find((l) => l.id === legId) ?? null;
-  const currency = currencyChoice ?? leg?.currency ?? "EUR";
+  const currency = currencyChoice ?? leg?.currency ?? homeCurrency;
 
   // The trip currencies, plus any other currency a leg or this expense uses.
   const currencyCodes = [
-    ...new Set([...CURRENCIES.map((c) => c.code), ...legs.map((l) => l.currency), ...(expense ? [expense.currency] : [])]),
+    ...new Set([homeCurrency, ...CURRENCIES.map((c) => c.code), ...legs.map((l) => l.currency), ...(expense ? [expense.currency] : [])]),
   ];
 
   const lookupKey = `${currency}|${date}`;
-  const needsLookup = currency !== "EUR" && rateChoice === null;
+  const needsLookup = currency !== homeCurrency && rateChoice === null;
 
   useEffect(() => {
     if (!needsLookup) return;
@@ -105,20 +177,33 @@ export function ExpenseForm({
         if ((error as Error).name !== "AbortError") setLookup({ key: lookupKey, rate: null });
       });
     return () => controller.abort();
-  }, [lookupKey, needsLookup]);
+  }, [lookupKey, needsLookup, online]); // Going back online looks the rate up again.
 
   const lookupDone = lookup?.key === lookupKey;
   const lookedUpRate = lookupDone ? lookup.rate : null;
   const rateText =
-    currency === "EUR" ? "1" : (rateChoice ?? (lookedUpRate ? trimRate(lookedUpRate) : ""));
+    currency === homeCurrency ? "1" : (rateChoice ?? (lookedUpRate ? trimRate(lookedUpRate) : ""));
   const rate = parseNumber(rateText);
   const amountNumber = parseNumber(amount);
-  const euro =
+  const inHome =
     Number.isFinite(amountNumber) && Number.isFinite(rate) && rate > 0 ? amountNumber / rate : null;
 
+  // The part of a booking a voucher pays for, in the voucher currency. It never goes past what is left.
+  const voucher = vouchers.find((v) => v.id === voucherChoice) ?? null;
+  let voucherDefault = "";
+  if (voucher && Number.isFinite(amountNumber)) {
+    const inVoucherCurrency =
+      voucher.currency === currency ? amountNumber : inHome !== null ? inHome * voucher.rate : NaN;
+    if (Number.isFinite(inVoucherCurrency)) {
+      voucherDefault = String(Math.round(Math.min(inVoucherCurrency, voucher.left) * 100) / 100);
+    }
+  }
+  const voucherAmountText = voucherAmountChoice ?? voucherDefault;
+
   let rateHint = "";
-  if (currency !== "EUR") {
+  if (currency !== homeCurrency) {
     if (rateChoice !== null) rateHint = "Your own rate";
+    else if (!online && !lookedUpRate) rateHint = "Offline. Leave it empty to look it up when it syncs";
     else if (!lookupDone) rateHint = "Looking up the rate";
     else if (lookedUpRate) rateHint = `Rate for ${formatShortDate(date)}`;
     else rateHint = "No rate found, type it in";
@@ -165,10 +250,10 @@ export function ExpenseForm({
           </label>
         </div>
         <p className="tabular mt-1 min-h-5 text-sm text-hero-muted" aria-live="polite">
-          {currency === "EUR"
-            ? "Paid in euro"
-            : euro !== null
-              ? `About ${formatEuro(euro)}`
+          {currency === homeCurrency
+            ? `Paid in ${homeCurrency}, your home currency`
+            : inHome !== null
+              ? `About ${formatMoney(inHome, homeCurrency)}`
               : (CURRENCIES.find((c) => c.code === currency)?.name ?? currency)}
         </p>
       </Hero>
@@ -256,9 +341,9 @@ export function ExpenseForm({
         </label>
       </div>
 
-      {currency !== "EUR" && (
+      {currency !== homeCurrency && (
         <label className="flex flex-col gap-1 text-sm font-medium">
-          {currency} for one euro
+          {currency} for one {homeCurrency}
           <input
             className="field tabular"
             name="rate"
@@ -280,7 +365,54 @@ export function ExpenseForm({
 
       </div>
 
-      {state?.error && (
+      {vouchers.length > 0 && (
+        <div className="card flex flex-col gap-4 p-4">
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            Paid with a voucher
+            <select
+              className="field"
+              name="voucherId"
+              value={voucherChoice ?? ""}
+              onChange={(e) => {
+                setVoucherChoice(e.target.value ? Number(e.target.value) : null);
+                setVoucherAmountChoice(null);
+              }}
+            >
+              <option value="">No voucher</option>
+              {vouchers.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.issuer}: {formatAmount(v.left, v.currency)} left
+                </option>
+              ))}
+            </select>
+          </label>
+          {voucher && (
+            <label className="flex flex-col gap-1 text-sm font-medium">
+              Taken from the voucher in {voucher.currency}
+              <input
+                className="field tabular"
+                name="voucherAmount"
+                inputMode="decimal"
+                autoComplete="off"
+                value={voucherAmountText}
+                onChange={(e) => setVoucherAmountChoice(e.target.value)}
+              />
+              <span className="text-xs font-normal text-muted">
+                The booking still counts as spending in full. The voucher was already counted as a refund
+                {voucher.expiresOn ? `. It expires on ${formatShortDate(voucher.expiresOn)}` : ""}.
+              </span>
+            </label>
+          )}
+        </div>
+      )}
+
+      {state && "queued" in state && (
+        <p role="status" className="card px-5 py-3 text-sm">
+          Saved on this phone. It is added to your expenses when you are back online.
+        </p>
+      )}
+
+      {state && "error" in state && state.error && (
         <p role="alert" className="px-1 text-sm text-danger">
           {state.error}
         </p>
@@ -291,7 +423,7 @@ export function ExpenseForm({
         disabled={pending}
         className="min-h-14 rounded-full bg-brand text-base font-semibold text-brand-ink disabled:opacity-60"
       >
-        {pending ? "Saving" : expense ? "Save changes" : "Add expense"}
+        {pending ? "Saving" : expense ? "Save changes" : online ? "Add expense" : "Save on this phone"}
       </button>
     </form>
   );

@@ -12,7 +12,7 @@ export default function LoginPage() {
         <TripCard
           label="Nomad Expenses"
           name="Chiang Mai to Almaty"
-          mark="EUR"
+          mark="$€¥"
           markCaption="Every currency, one total"
           stacked
         />

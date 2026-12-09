@@ -2,7 +2,7 @@
 
 import { routes } from "@/lib/routes";
 import { randomBytes } from "node:crypto";
-import { and, asc, eq, gte, lte } from "drizzle-orm";
+import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -10,12 +10,14 @@ import { ACCOUNTS, isCorrectPassword, OWNER_ID, SESSION_COOKIE, sessionToken } f
 import { SIGNUP_CODE } from "@/lib/billing";
 import { CATEGORY_IDS } from "@/lib/constants";
 import { db } from "@/lib/db";
-import { expenses, legs, purchases, settings, shareLinks, users } from "@/lib/db/schema";
+import { expenses, legs, purchases, settings, shareLinks, users, vouchers } from "@/lib/db/schema";
 import { isIsoDate } from "@/lib/format";
 import { DUMMY_HASH, hashPassword, verifyPassword } from "@/lib/password";
 import { countryByCode, isCurrencyCode } from "@/lib/places";
 import { userTag } from "@/lib/queries";
+import { changeHomeCurrency, getHomeCurrency } from "@/lib/home-currency";
 import { fetchRate } from "@/lib/rates";
+import { parseNumber, saveExpenseInput } from "@/lib/save-expense";
 import sampleTrip from "@/lib/sample-trip.json";
 import { requireUser, startSession } from "@/lib/session";
 import { fetchPaidCheckout, PurchaseError } from "@/lib/stripe";
@@ -26,13 +28,6 @@ export type FormState = { error?: string; email?: string } | undefined;
 function text(formData: FormData, key: string) {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
-}
-
-/** Accepts both 12.50 and 12,50 and ignores spaces used as thousands separators. */
-function parseNumber(raw: string) {
-  const cleaned = raw.replace(/\s/g, "").replace(",", ".");
-  if (!/^\d+(\.\d+)?$/.test(cleaned)) return NaN;
-  return Number(cleaned);
 }
 
 const slowDown = () => new Promise((resolve) => setTimeout(resolve, 800));
@@ -160,6 +155,16 @@ export async function saveSetupName(formData: FormData) {
   const userId = await requireUser();
   const name = text(formData, "name").slice(0, 40);
   await db.insert(settings).values({ id: userId, name }).onConflictDoUpdate({ target: settings.id, set: { name } });
+  const home = text(formData, "homeCurrency");
+  // A new account has nothing to convert. One that has expenses converts them.
+  if (isCurrencyCode(home)) {
+    const result = await changeHomeCurrency(userId, home);
+    // The rates for existing expenses could not be found: stay on this step and say so.
+    if (result.error) {
+      refresh(userId);
+      redirect(`${routes.setup}?step=name&currency=${home}`);
+    }
+  }
   refresh(userId);
   redirect(`${routes.setup}?step=trip`);
 }
@@ -194,76 +199,23 @@ export async function logout() {
 export async function saveExpense(_prev: FormState, formData: FormData): Promise<FormState> {
   const userId = await requireUser();
 
-  const idRaw = text(formData, "id");
-  const id = idRaw ? Number(idRaw) : null;
-  const amount = parseNumber(text(formData, "amount"));
-  const currency = text(formData, "currency");
-  const category = text(formData, "category");
-  const date = text(formData, "date");
-  const note = text(formData, "note").slice(0, 300);
-  const legRaw = text(formData, "legId");
-  const rateRaw = text(formData, "rate");
-
-  if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter an amount above zero." };
-  if (amount >= 1e13) return { error: "That amount is too large." };
-  if (!isCurrencyCode(currency)) return { error: "Choose a currency." };
-  if (!CATEGORY_IDS.includes(category)) return { error: "Choose a category." };
-  if (!isIsoDate(date)) return { error: "Choose a valid date." };
-  if (id !== null && !Number.isInteger(id)) return { error: "Unknown expense." };
-
-  let legId: number | null = null;
-  if (legRaw) {
-    legId = Number(legRaw);
-    const [leg] = Number.isInteger(legId)
-      ? await db.select({ id: legs.id }).from(legs).where(and(eq(legs.id, legId), eq(legs.userId, userId)))
-      : [];
-    if (!leg) return { error: "Choose a valid trip leg." };
-  }
-
-  let rate: number | null;
-  if (currency === "EUR") {
-    rate = 1;
-  } else if (rateRaw) {
-    rate = parseNumber(rateRaw);
-    if (!Number.isFinite(rate) || rate <= 0) return { error: "The exchange rate must be above zero." };
-  } else {
-    rate = await fetchRate(currency, date);
-    if (!rate) {
-      return {
-        error: `Could not look up the ${currency} rate. Type how many ${currency} one euro buys.`,
-      };
-    }
-  }
-
-  const amountEur = Math.round((amount / rate) * 100) / 100;
-  if (amountEur >= 1e12) return { error: "That amount is too large." };
-
-  const values = {
-    date,
-    amount: amount.toFixed(2),
-    currency,
-    category,
-    note,
-    legId,
-    rate: rate.toFixed(8),
-    amountEur: amountEur.toFixed(2),
-  };
-
-  let savedId = id;
-  if (id === null) {
-    const [row] = await db.insert(expenses).values({ ...values, userId }).returning({ id: expenses.id });
-    savedId = row.id;
-  } else {
-    const updated = await db
-      .update(expenses)
-      .set(values)
-      .where(and(eq(expenses.id, id), eq(expenses.userId, userId)))
-      .returning({ id: expenses.id });
-    if (updated.length === 0) return { error: "This expense no longer exists." };
-  }
+  const id = text(formData, "id");
+  const result = await saveExpenseInput(userId, {
+    id,
+    amount: text(formData, "amount"),
+    currency: text(formData, "currency"),
+    category: text(formData, "category"),
+    date: text(formData, "date"),
+    note: text(formData, "note"),
+    legId: text(formData, "legId"),
+    rate: text(formData, "rate"),
+    voucherId: text(formData, "voucherId"),
+    voucherAmount: text(formData, "voucherAmount"),
+  });
+  if ("error" in result) return { error: result.error };
 
   refresh(userId);
-  redirect(id === null ? `${routes.app}?saved=${savedId}` : routes.expenses);
+  redirect(id ? routes.expenses : `${routes.app}?saved=${result.id}`);
 }
 
 /**
@@ -277,8 +229,12 @@ export async function repeatExpense(formData: FormData) {
   const date = isIsoDate(dateRaw) ? dateRaw : new Date().toISOString().slice(0, 10);
 
   const [source] = Number.isInteger(id)
-    ? await db.select().from(expenses).where(and(eq(expenses.id, id), eq(expenses.userId, userId)))
+    ? await db
+        .select()
+        .from(expenses)
+        .where(and(eq(expenses.id, id), eq(expenses.userId, userId), eq(expenses.kind, "expense")))
     : [];
+  // A voucher refund is not something to repeat.
   if (!source) redirect(routes.app);
 
   const [leg] = await db
@@ -291,10 +247,11 @@ export async function repeatExpense(formData: FormData) {
   // Without a rate for the new day the rate of the original expense is close
   // enough, and it can be corrected by editing the copy.
   const amount = Number(source.amount);
+  const home = await getHomeCurrency(userId);
   const rate =
-    source.currency === "EUR" || source.date === date
+    source.currency === home || source.date === date
       ? Number(source.rate)
-      : ((await fetchRate(source.currency, date)) ?? Number(source.rate));
+      : ((await fetchRate(source.currency, date, home)) ?? Number(source.rate));
 
   const [row] = await db
     .insert(expenses)
@@ -306,8 +263,8 @@ export async function repeatExpense(formData: FormData) {
       category: source.category,
       note: source.note,
       legId: leg?.id ?? null,
-      rate: rate.toFixed(8),
-      amountEur: (Math.round((amount / rate) * 100) / 100).toFixed(2),
+      rate: rate.toFixed(12),
+      amountHome: (Math.round((amount / rate) * 100) / 100).toFixed(2),
     })
     .returning({ id: expenses.id });
 
@@ -319,7 +276,20 @@ export async function deleteExpense(formData: FormData) {
   const userId = await requireUser();
   const id = Number(text(formData, "id"));
   if (Number.isInteger(id)) {
-    await db.delete(expenses).where(and(eq(expenses.id, id), eq(expenses.userId, userId)));
+    await db.transaction(async (tx) => {
+      const [row] = await tx
+        .delete(expenses)
+        .where(and(eq(expenses.id, id), eq(expenses.userId, userId)))
+        .returning({ kind: expenses.kind, voucherId: expenses.voucherId });
+      // The refund row is the voucher in the totals. Deleting it deletes the voucher too.
+      if (row?.kind === "refund" && row.voucherId !== null) {
+        await tx
+          .update(expenses)
+          .set({ voucherAmount: null })
+          .where(and(eq(expenses.voucherId, row.voucherId), eq(expenses.userId, userId)));
+        await tx.delete(vouchers).where(and(eq(vouchers.id, row.voucherId), eq(vouchers.userId, userId)));
+      }
+    });
   }
   refresh(userId);
   // Undoing a repeat on the Add screen stays on the Add screen.
@@ -445,4 +415,146 @@ export async function revokeShareLink(formData: FormData) {
     await db.delete(shareLinks).where(and(eq(shareLinks.id, id), eq(shareLinks.userId, userId)));
   }
   refresh(userId);
+}
+
+/**
+ * Saves a voucher and its refund row. The refund row carries the voucher value
+ * as a negative amount, so the totals count the money as given back.
+ */
+export async function saveVoucher(_prev: FormState, formData: FormData): Promise<FormState> {
+  const userId = await requireUser();
+
+  const idRaw = text(formData, "id");
+  const id = idRaw ? Number(idRaw) : null;
+  const issuer = text(formData, "issuer").slice(0, 80);
+  const amount = parseNumber(text(formData, "amount"));
+  const currency = text(formData, "currency");
+  const issuedOn = text(formData, "issuedOn");
+  const expiresOn = text(formData, "expiresOn");
+  const category = text(formData, "category");
+  const legRaw = text(formData, "legId");
+  const note = text(formData, "note").slice(0, 300);
+  const rateRaw = text(formData, "rate");
+
+  if (!issuer) return { error: "Enter who gave you the voucher." };
+  if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter the value of the voucher." };
+  if (amount >= 1e13) return { error: "That amount is too large." };
+  if (!isCurrencyCode(currency)) return { error: "Choose a currency." };
+  if (!isIsoDate(issuedOn)) return { error: "Choose the day you got the voucher." };
+  if (expiresOn && !isIsoDate(expiresOn)) return { error: "Choose a valid expiry date." };
+  if (expiresOn && expiresOn < issuedOn) return { error: "The voucher expires before it was issued." };
+  if (!CATEGORY_IDS.includes(category)) return { error: "Choose what the refund was for." };
+  if (id !== null && !Number.isInteger(id)) return { error: "Unknown voucher." };
+
+  let legId: number | null = null;
+  if (legRaw) {
+    legId = Number(legRaw);
+    const [leg] = Number.isInteger(legId)
+      ? await db.select({ id: legs.id }).from(legs).where(and(eq(legs.id, legId), eq(legs.userId, userId)))
+      : [];
+    if (!leg) return { error: "Choose a valid trip leg." };
+  }
+
+  let rate: number | null;
+  const home = await getHomeCurrency(userId);
+  if (currency === home) rate = 1;
+  else if (rateRaw) {
+    rate = parseNumber(rateRaw);
+    if (!Number.isFinite(rate) || rate <= 0) return { error: "The exchange rate must be above zero." };
+  } else {
+    rate = await fetchRate(currency, issuedOn, home);
+    if (!rate) return { error: `Could not look up the ${currency} rate. Type how many ${currency} one ${home} buys.` };
+  }
+
+  if (id !== null) {
+    const [usedRow] = await db
+      .select({ used: sql<string>`coalesce(sum(${expenses.voucherAmount}), 0)` })
+      .from(expenses)
+      .where(and(eq(expenses.voucherId, id), eq(expenses.userId, userId), eq(expenses.kind, "expense")));
+    const used = Number(usedRow?.used ?? 0);
+    if (amount + 0.005 < used) {
+      return { error: `Bookings already used ${used.toFixed(2)} ${currency} of this voucher.` };
+    }
+  }
+
+  const voucherValues = {
+    issuer,
+    currency,
+    amount: amount.toFixed(2),
+    rate: rate.toFixed(12),
+    issuedOn,
+    expiresOn: expiresOn || null,
+    note,
+  };
+  const refundValues = {
+    kind: "refund",
+    date: issuedOn,
+    amount: (-amount).toFixed(2),
+    currency,
+    category,
+    note: `Voucher from ${issuer}`,
+    legId,
+    rate: rate.toFixed(12),
+    amountHome: (-Math.round((amount / rate) * 100) / 100).toFixed(2),
+  };
+
+  const missing = await db.transaction(async (tx) => {
+    let voucherId = id;
+    if (voucherId === null) {
+      const [row] = await tx.insert(vouchers).values({ ...voucherValues, userId }).returning({ id: vouchers.id });
+      voucherId = row.id;
+    } else {
+      const updated = await tx
+        .update(vouchers)
+        .set(voucherValues)
+        .where(and(eq(vouchers.id, voucherId), eq(vouchers.userId, userId)))
+        .returning({ id: vouchers.id });
+      if (updated.length === 0) return true;
+    }
+    const refund = await tx
+      .update(expenses)
+      .set(refundValues)
+      .where(and(eq(expenses.voucherId, voucherId), eq(expenses.userId, userId), eq(expenses.kind, "refund")))
+      .returning({ id: expenses.id });
+    if (refund.length === 0) await tx.insert(expenses).values({ ...refundValues, userId, voucherId });
+    return false;
+  });
+  if (missing) return { error: "This voucher no longer exists." };
+
+  refresh(userId);
+  redirect(routes.vouchers);
+}
+
+/** Removes a voucher and its refund. Bookings paid with it stay, without the voucher. */
+export async function deleteVoucher(formData: FormData) {
+  const userId = await requireUser();
+  const id = Number(text(formData, "id"));
+  if (Number.isInteger(id)) {
+    await db.transaction(async (tx) => {
+      const [voucher] = await tx
+        .select({ id: vouchers.id })
+        .from(vouchers)
+        .where(and(eq(vouchers.id, id), eq(vouchers.userId, userId)));
+      if (!voucher) return;
+      await tx.delete(expenses).where(and(eq(expenses.voucherId, id), eq(expenses.kind, "refund")));
+      await tx.update(expenses).set({ voucherAmount: null }).where(eq(expenses.voucherId, id));
+      await tx.delete(vouchers).where(eq(vouchers.id, id));
+    });
+  }
+  refresh(userId);
+  redirect(routes.vouchers);
+}
+
+/**
+ * Changes the currency every total is shown in. Every expense and voucher is
+ * converted at the rate of its own day, or nothing changes at all.
+ */
+export async function saveHomeCurrency(_prev: FormState, formData: FormData): Promise<FormState & { done?: string }> {
+  const userId = await requireUser();
+  const next = text(formData, "homeCurrency");
+  if (!isCurrencyCode(next)) return { error: "Choose a currency." };
+  const result = await changeHomeCurrency(userId, next);
+  if (result.error) return { error: result.error };
+  refresh(userId);
+  return { done: next };
 }

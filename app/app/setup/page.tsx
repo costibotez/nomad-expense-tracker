@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { finishSetup, loadSampleTrip, saveSetupName } from "@/app/actions";
 import { FamilyMark } from "@/components/family-mark";
+import { CurrencySelect } from "@/components/home-currency-form";
 import { LegForm } from "@/components/leg-form";
 import { TripCard } from "@/components/ui";
 import { COUNTRY_OPTIONS, CURRENCY_OPTIONS } from "@/lib/places";
@@ -28,6 +29,7 @@ export default async function SetupPage({ searchParams }: PageProps<"/app/setup"
   const step: Step = STEPS.find((s) => s === params.step) ?? "name";
   const position = STEPS.indexOf(step);
   const name = settings?.name ?? "";
+  const home = settings?.homeCurrency ?? "EUR";
 
   const addDays = (iso: string, n: number) =>
     new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -52,14 +54,15 @@ export default async function SetupPage({ searchParams }: PageProps<"/app/setup"
             <TripCard
               label="Nomad Expenses"
               name="Your trip starts here"
-              mark="EUR"
+              mark={home}
               markCaption="Every currency, one total"
               stacked
             />
             <div>
               <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Welcome</h1>
               <p className="mt-1 text-hero-muted">
-                Two quick steps and you are ready to track a trip. First, what should the app call you?
+                Two quick steps and you are ready to track a trip. First, what should the app call you, and
+                which currency do you think in?
               </p>
             </div>
             <form action={saveSetupName} className="flex flex-col gap-3">
@@ -73,6 +76,24 @@ export default async function SetupPage({ searchParams }: PageProps<"/app/setup"
                   autoComplete="given-name"
                   placeholder="First name"
                 />
+              </label>
+              <label className="flex flex-col gap-1.5 text-sm font-medium">
+                Home currency
+                <CurrencySelect
+                  main={CURRENCY_OPTIONS.main}
+                  other={CURRENCY_OPTIONS.other}
+                  defaultValue={home}
+                  className="field field-dark"
+                />
+                {typeof params.currency === "string" && /^[A-Z]{3}$/.test(params.currency) && (
+                  <span role="alert" className="text-xs font-normal text-[#ef7a79]">
+                    Could not find the rates to convert your expenses to {params.currency}. Nothing was changed.
+                    Try again later, or continue in {home}.
+                  </span>
+                )}
+                <span className="text-xs font-normal text-hero-muted">
+                  Every total is shown in it. You pay in any currency. You can change it later on the Trip screen.
+                </span>
               </label>
               <button type="submit" className={primaryButton}>
                 Continue
@@ -127,7 +148,7 @@ export default async function SetupPage({ searchParams }: PageProps<"/app/setup"
             <TripCard
               label={legs[0] ? `${legs[0].flag} ${legs[0].country}` : "Nomad Expenses"}
               name={legs[0]?.cities || "Your trip starts here"}
-              mark={legs[0]?.currency ?? "EUR"}
+              mark={legs[0]?.currency ?? home}
               markCaption="Every currency, one total"
               stacked
             />

@@ -1,11 +1,11 @@
 import { routes } from "@/lib/routes";
 import { ArrowLeft } from "lucide-react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { deleteExpense } from "@/app/actions";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ExpenseForm } from "@/components/expense-form";
 import { HeroButton } from "@/components/ui";
-import { getExpense, getLegs, serverToday } from "@/lib/queries";
+import { getExpense, getHome, getLegs, getUsableVouchers, serverToday } from "@/lib/queries";
 import { requireUser } from "@/lib/session";
 
 export default async function EditExpensePage({ params }: PageProps<"/app/expenses/[id]">) {
@@ -15,13 +15,24 @@ export default async function EditExpensePage({ params }: PageProps<"/app/expens
   const userId = await requireUser();
   const [expense, legs] = await Promise.all([getExpense(userId, id), getLegs(userId)]);
   if (!expense) notFound();
+  // A voucher refund is edited with its voucher.
+  if (expense.kind === "refund") {
+    redirect(expense.voucherId ? `${routes.vouchers}/${expense.voucherId}` : routes.vouchers);
+  }
+  const today = await serverToday();
+  const [vouchers, home] = await Promise.all([
+    getUsableVouchers(userId, today, expense.voucherId, expense.id),
+    getHome(userId),
+  ]);
 
   return (
     <div className="flex flex-col gap-6">
       <ExpenseForm
         legs={legs}
         expense={expense}
-        serverToday={await serverToday()}
+        vouchers={vouchers}
+        homeCurrency={home}
+        serverToday={today}
         title="Edit expense"
         headerAction={
           <HeroButton href={routes.expenses} label="Back to expenses">

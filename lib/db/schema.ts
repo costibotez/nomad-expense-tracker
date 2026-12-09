@@ -7,6 +7,7 @@ import {
   text,
   timestamp,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 /**
@@ -44,6 +45,33 @@ export const legs = pgTable(
   (t) => [index("legs_user_idx").on(t.userId)],
 );
 
+/**
+ * Credit given back instead of money, such as an airline voucher for a refunded
+ * flight. Saving one also writes a refund row in expenses with a negative
+ * amount, so every total counts the refund. Bookings paid with it lower its balance.
+ */
+export const vouchers = pgTable(
+  "vouchers",
+  {
+    id: serial("id").primaryKey(),
+    userId: owner(),
+    // Who gave it, such as the airline.
+    issuer: text("issuer").notNull(),
+    currency: text("currency").notNull(),
+    // The value of the voucher in its own currency.
+    amount: numeric("amount", { precision: 16, scale: 2 }).notNull(),
+    // Units of the voucher currency per one unit of the home currency on the day it was issued.
+    rate: numeric("rate", { precision: 28, scale: 12 }).notNull(),
+    issuedOn: date("issued_on").notNull(),
+    expiresOn: date("expires_on"),
+    note: text("note").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("vouchers_user_idx").on(t.userId)],
+);
+
 export const expenses = pgTable(
   "expenses",
   {
@@ -58,16 +86,31 @@ export const expenses = pgTable(
     legId: integer("leg_id").references(() => legs.id, {
       onDelete: "set null",
     }),
-    // Units of the paid currency per one euro, frozen when the expense is saved.
-    rate: numeric("rate", { precision: 20, scale: 8 }).notNull(),
-    amountEur: numeric("amount_eur", { precision: 14, scale: 2 }).notNull(),
+    // Units of the paid currency per one unit of the home currency, frozen when the expense is saved.
+    // Twelve decimals keep small rates exact, such as euro per Vietnamese dong.
+    rate: numeric("rate", { precision: 28, scale: 12 }).notNull(),
+    // The amount in the home currency. The column predates the home currency setting
+    // and kept its name, so existing databases need no rename.
+    amountHome: numeric("amount_eur", { precision: 16, scale: 2 }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    // "expense" for money spent, "refund" for the credit row of a voucher.
+    kind: text("kind").notNull().default("expense"),
+    // On a refund, its voucher. On an expense, the voucher that paid for part or all of it.
+    voucherId: integer("voucher_id").references(() => vouchers.id, {
+      onDelete: "set null",
+    }),
+    // How much of the voucher this expense used, in the voucher currency.
+    voucherAmount: numeric("voucher_amount", { precision: 16, scale: 2 }),
+    // Set by the phone for an expense logged offline, so a sync that is sent twice adds it once.
+    clientId: text("client_id"),
   },
   (t) => [
     index("expenses_user_date_idx").on(t.userId, t.date),
     index("expenses_leg_idx").on(t.legId),
+    index("expenses_voucher_idx").on(t.voucherId),
+    uniqueIndex("expenses_user_client_idx").on(t.userId, t.clientId),
   ],
 );
 
@@ -88,6 +131,8 @@ export const settings = pgTable("settings", {
     .references(() => users.id, { onDelete: "cascade" }),
   // Shown in the greeting on the overview.
   name: text("name").notNull().default(""),
+  // Every total is shown in this currency. Changing it converts every stored amount.
+  homeCurrency: text("home_currency").notNull().default("EUR"),
   // Set when the walkthrough is finished or skipped.
   setupDoneAt: timestamp("setup_done_at", { withTimezone: true }),
 });
@@ -110,3 +155,4 @@ export const purchases = pgTable("purchases", {
 
 export type Leg = typeof legs.$inferSelect;
 export type Expense = typeof expenses.$inferSelect;
+export type Voucher = typeof vouchers.$inferSelect;

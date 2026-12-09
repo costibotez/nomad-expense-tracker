@@ -10,17 +10,28 @@ const nextConfig: NextConfig = {
       { source: "/dashboard", destination: routes.overview, permanent: true },
       { source: "/expenses/:path*", destination: `${routes.expenses}/:path*`, permanent: true },
       { source: "/trip", destination: routes.trip, permanent: true },
+      { source: "/vouchers/:path*", destination: `${routes.vouchers}/:path*`, permanent: true },
       { source: "/login", destination: routes.login, permanent: true },
       { source: "/setup", destination: routes.setup, permanent: true },
       // The demo is gone; old links land on the home page.
       { source: "/demo", destination: "/", permanent: true },
     ];
   },
-  async headers() {
-    return [{ source: "/(.*)", headers: [{ key: "Permissions-Policy", value: PERMISSIONS_POLICY }] }];
-  },
   cacheComponents: true,
   partialPrefetching: true,
+  async headers() {
+    return [
+      { source: "/(.*)", headers: [{ key: "Permissions-Policy", value: PERMISSIONS_POLICY }] },
+      {
+        // The service worker must always be fetched fresh, or a phone keeps an old one.
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+        ],
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

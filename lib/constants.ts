@@ -1,5 +1,3 @@
-export const HOME_CURRENCY = "EUR";
-
 export const CATEGORIES = [
   { id: "flights", label: "Flights" },
   { id: "accommodation", label: "Accommodation" },
@@ -23,6 +21,10 @@ export function categoryOf(id: string) {
 export const CURRENCIES = [
   { code: "EUR", name: "Euro" },
   { code: "USD", name: "United States dollar" },
+  { code: "GBP", name: "British pound" },
+  { code: "CHF", name: "Swiss franc" },
+  { code: "CAD", name: "Canadian dollar" },
+  { code: "AUD", name: "Australian dollar" },
   { code: "RON", name: "Romanian leu" },
   { code: "THB", name: "Thai baht" },
   { code: "VND", name: "Vietnamese dong" },
