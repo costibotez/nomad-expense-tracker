@@ -4,6 +4,7 @@ export const routes = {
   expenses: "/app/expenses",
   trip: "/app/trip",
   vouchers: "/app/vouchers",
+  deposits: "/app/deposits",
   setup: "/app/setup",
   login: "/app/login",
   signup: "/app/signup",

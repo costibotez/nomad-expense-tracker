@@ -89,6 +89,13 @@ Nine months on the road through nine countries means nine currencies. Every one 
 - Each voucher shows what is left, how much was used and when it expires. Vouchers that expire within 30 days are flagged
 - The spreadsheet export marks refunds and the voucher amount each booking used
 
+### 🔑 Deposits you get back
+- A deposit for a room or a rented motorbike is added under **Trip → Deposits** with who holds it, its amount and the day you should get it back. After saving an accommodation or transport expense, **Add its deposit** opens the form already filled in
+- It counts as spending while someone else holds it. At check out tap **Got it back** and it leaves your totals
+- Got back less than you paid? Enter what you received and the part they kept stays as spending
+- Deposits still held are listed first, and the ones due back are flagged
+- The spreadsheet export marks deposits, what was paid and the day they came back
+
 ### 💱 Currency conversion that never drifts
 - **Your home currency**: pick the currency you think in during setup, such as euro, pound, dollar or yen. Every total, chart, share link and export uses it
 - Change it later on the Trip screen and every expense and voucher is converted at the rate of its own day. If a rate cannot be found for any day, nothing changes

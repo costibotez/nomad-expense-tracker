@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "Create your account · Nomad Expense
 
 const INCLUDED = [
   "Every trip, leg and expense, with no limits",
-  "Works offline, with vouchers and your own home currency",
+  "Works offline, with vouchers, deposits and your own home currency",
   "Rates for the day of each expense, in more than 160 currencies",
   "Share links, a spreadsheet export and every future update",
 ];

@@ -3,6 +3,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { CATEGORY_IDS } from "@/lib/constants";
 import { db } from "@/lib/db";
+import { keptOfDeposit } from "@/lib/deposits";
 import { expenses, legs } from "@/lib/db/schema";
 import { isIsoDate } from "@/lib/format";
 import { isCurrencyCode } from "@/lib/places";
@@ -28,6 +29,8 @@ export type ExpenseInput = {
   /** The voucher that paid for part or all of it, and how much it took in the voucher currency. */
   voucherId?: string;
   voucherAmount?: string;
+  /** Set only for a deposit: the day it should come back, or an empty string. */
+  deposit?: { dueOn: string };
   /** Set only for an expense that was logged offline and is synced later. */
   clientId?: string;
 };
@@ -62,6 +65,9 @@ export async function saveExpenseInput(userId: number, input: ExpenseInput): Pro
   if (!CATEGORY_IDS.includes(category)) return { error: "Choose a category." };
   if (!isIsoDate(date)) return { error: "Choose a valid date." };
   if (id !== null && !Number.isInteger(id)) return { error: "Unknown expense." };
+  const dueOn = input.deposit?.dueOn ?? "";
+  if (dueOn && !isIsoDate(dueOn)) return { error: "Choose a valid day to get it back." };
+  if (dueOn && dueOn < date) return { error: "The day to get it back is before the day you paid it." };
   if (clientId !== null && (id !== null || !CLIENT_ID.test(clientId))) return { error: "Unknown expense." };
 
   const findQueued = async (key: string) => {
@@ -109,7 +115,23 @@ export async function saveExpenseInput(userId: number, input: ExpenseInput): Pro
     }
   }
 
-  const amountHome = Math.round((amount / rate) * 100) / 100;
+  // What already came back of a deposit stays that way when its details are edited.
+  let returned = 0;
+  if (input.deposit && id !== null) {
+    const [row] = await db
+      .select({ paid: expenses.depositAmount, kept: expenses.amount, returnedOn: expenses.depositReturnedOn })
+      .from(expenses)
+      .where(and(eq(expenses.id, id), eq(expenses.userId, userId), eq(expenses.kind, "deposit")));
+    if (!row) return { error: "This deposit no longer exists." };
+    returned = Number(row.paid) - Number(row.kept);
+    if (row.returnedOn && row.returnedOn < date) return { error: "You got this deposit back before that day." };
+    if (amount + 0.005 < returned) {
+      return { error: `You already got ${returned.toFixed(2)} ${currency} of this deposit back.` };
+    }
+  }
+
+  const counted = keptOfDeposit(amount, returned, rate);
+  const { amountHome } = counted;
   if (amountHome >= 1e13) return { error: "That amount is too large." };
 
   let voucherId: number | null = null;
@@ -131,7 +153,7 @@ export async function saveExpenseInput(userId: number, input: ExpenseInput): Pro
 
   const values = {
     date,
-    amount: amount.toFixed(2),
+    amount: counted.amount.toFixed(2),
     currency,
     category,
     note,
@@ -140,12 +162,14 @@ export async function saveExpenseInput(userId: number, input: ExpenseInput): Pro
     amountHome: amountHome.toFixed(2),
     voucherId,
     voucherAmount,
+    ...(input.deposit ? { depositAmount: amount.toFixed(2), depositDueOn: dueOn || null } : {}),
   };
+  const kind = input.deposit ? "deposit" : "expense";
 
   if (id === null) {
     const [row] = await db
       .insert(expenses)
-      .values({ ...values, userId, clientId })
+      .values({ ...values, kind, userId, clientId })
       .onConflictDoNothing({ target: [expenses.userId, expenses.clientId] })
       .returning({ id: expenses.id });
     if (row) return { id: row.id };
@@ -154,11 +178,11 @@ export async function saveExpenseInput(userId: number, input: ExpenseInput): Pro
     return existing ? { id: existing.id } : { error: "Could not save the expense.", retry: true };
   }
 
-  // A voucher refund is changed on its voucher page, never here.
+  // Refunds and deposits are changed on their own pages, never through the expense form.
   const updated = await db
     .update(expenses)
     .set(values)
-    .where(and(eq(expenses.id, id), eq(expenses.userId, userId), eq(expenses.kind, "expense")))
+    .where(and(eq(expenses.id, id), eq(expenses.userId, userId), eq(expenses.kind, kind)))
     .returning({ id: expenses.id });
   if (updated.length === 0) return { error: "This expense no longer exists." };
   return { id };

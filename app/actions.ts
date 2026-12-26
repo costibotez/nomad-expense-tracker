@@ -9,8 +9,9 @@ import { redirect } from "next/navigation";
 import { ACCOUNTS, isCorrectPassword, OWNER_ID, SESSION_COOKIE, sessionToken } from "@/lib/auth";
 import { SIGNUP_CODE } from "@/lib/billing";
 import { OFFER_TAG } from "@/lib/offer";
-import { CATEGORY_IDS } from "@/lib/constants";
+import { CATEGORY_IDS, DEPOSIT_CATEGORY_IDS } from "@/lib/constants";
 import { db } from "@/lib/db";
+import { keptOfDeposit } from "@/lib/deposits";
 import { expenses, legs, purchases, settings, shareLinks, users, vouchers } from "@/lib/db/schema";
 import { isIsoDate } from "@/lib/format";
 import { DUMMY_HASH, hashPassword, verifyPassword } from "@/lib/password";
@@ -244,7 +245,7 @@ export async function repeatExpense(formData: FormData) {
         .from(expenses)
         .where(and(eq(expenses.id, id), eq(expenses.userId, userId), eq(expenses.kind, "expense")))
     : [];
-  // A voucher refund is not something to repeat.
+  // A voucher refund or a deposit is not something to repeat.
   if (!source) redirect(routes.app);
 
   const [leg] = await db
@@ -304,6 +305,7 @@ export async function deleteExpense(formData: FormData) {
   refresh(userId);
   // Undoing a repeat on the Add screen stays on the Add screen.
   if (text(formData, "back") === "add") redirect(routes.app);
+  if (text(formData, "back") === "deposits") redirect(routes.deposits);
   // A delete from the list keeps the filters that were in use.
   const query = new URLSearchParams();
   for (const key of ["category", "country"]) {
@@ -553,6 +555,76 @@ export async function deleteVoucher(formData: FormData) {
   }
   refresh(userId);
   redirect(routes.vouchers);
+}
+
+/** Saves a deposit. It counts as spending until it is marked as returned. */
+export async function saveDeposit(_prev: FormState, formData: FormData): Promise<FormState> {
+  const userId = await requireUser();
+  const category = text(formData, "category");
+  const note = text(formData, "note");
+  if (!note) return { error: "Enter who holds the deposit." };
+  if (!DEPOSIT_CATEGORY_IDS.includes(category)) return { error: "Choose what the deposit is for." };
+  const result = await saveExpenseInput(userId, {
+    id: text(formData, "id"),
+    amount: text(formData, "amount"),
+    currency: text(formData, "currency"),
+    category,
+    date: text(formData, "date"),
+    note,
+    legId: text(formData, "legId"),
+    rate: text(formData, "rate"),
+    deposit: { dueOn: text(formData, "dueOn") },
+  });
+  if ("error" in result) return { error: result.error };
+  refresh(userId);
+  redirect(routes.deposits);
+}
+
+/**
+ * Marks a deposit as returned, in full unless a smaller amount is given. What came
+ * back leaves the totals at the rate it was paid at, and the rest stays as spending.
+ */
+export async function returnDeposit(_prev: FormState, formData: FormData): Promise<FormState> {
+  const userId = await requireUser();
+  const id = Number(text(formData, "id"));
+  const returnedOn = text(formData, "returnedOn");
+  const amountRaw = text(formData, "amount");
+
+  const own = and(eq(expenses.id, id), eq(expenses.userId, userId), eq(expenses.kind, "deposit"));
+  const [deposit] = Number.isInteger(id) ? await db.select().from(expenses).where(own) : [];
+  if (!deposit) return { error: "This deposit no longer exists." };
+  const paid = Number(deposit.depositAmount);
+  const returned = amountRaw ? parseNumber(amountRaw) : paid;
+  if (!Number.isFinite(returned)) return { error: "Enter how much you got back." };
+  if (returned > paid) return { error: `The deposit was ${paid.toFixed(2)} ${deposit.currency}.` };
+  if (!isIsoDate(returnedOn)) return { error: "Choose the day you got it back." };
+  if (returnedOn < deposit.date) return { error: "That day is before you paid the deposit." };
+
+  const kept = keptOfDeposit(paid, returned, Number(deposit.rate));
+  await db
+    .update(expenses)
+    .set({ amount: kept.amount.toFixed(2), amountHome: kept.amountHome.toFixed(2), depositReturnedOn: returnedOn })
+    .where(own);
+  refresh(userId);
+  redirect(routes.deposits);
+}
+
+/** Undoes returnDeposit: the whole deposit is held again. */
+export async function reopenDeposit(formData: FormData) {
+  const userId = await requireUser();
+  const id = Number(text(formData, "id"));
+  if (Number.isInteger(id)) {
+    await db
+      .update(expenses)
+      .set({
+        amount: sql`${expenses.depositAmount}`,
+        amountHome: sql`round(${expenses.depositAmount} / ${expenses.rate}, 2)`,
+        depositReturnedOn: null,
+      })
+      .where(and(eq(expenses.id, id), eq(expenses.userId, userId), eq(expenses.kind, "deposit")));
+  }
+  refresh(userId);
+  redirect(`${routes.deposits}/${id}`);
 }
 
 /**

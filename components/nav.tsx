@@ -17,9 +17,9 @@ const TAB = 52;
 const GAP = 8;
 
 export function Nav() {
-  // Vouchers open from the Trip screen, so Trip stays marked there.
+  // Vouchers and deposits open from the Trip screen, so Trip stays marked there.
   const current = usePathname();
-  const pathname = current.startsWith(routes.vouchers) ? routes.trip : current;
+  const pathname = [routes.vouchers, routes.deposits].some((r) => current.startsWith(r)) ? routes.trip : current;
   const active = NAV_ITEMS.findIndex(({ href }) => (href === routes.app ? pathname === routes.app : pathname.startsWith(href)));
   return (
     <>

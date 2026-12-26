@@ -10,6 +10,15 @@ export const CATEGORIES = [
   { id: "other", label: "Other" },
 ] as const;
 
+/** What a deposit can be for. It counts under the category with the same id. */
+export const DEPOSIT_CATEGORIES = [
+  { id: "accommodation", label: "Accommodation" },
+  { id: "transport", label: "Motorbike or car rental" },
+  { id: "other", label: "Something else" },
+] as const;
+
+export const DEPOSIT_CATEGORY_IDS: string[] = DEPOSIT_CATEGORIES.map((c) => c.id);
+
 export type CategoryId = (typeof CATEGORIES)[number]["id"];
 
 export const CATEGORY_IDS: string[] = CATEGORIES.map((c) => c.id);

@@ -20,7 +20,7 @@ const MAX_ASSETS = 400;
 // The app lives under /app. The public pages around it need the network.
 const APP = "/app";
 // The screens worth keeping. Detail, share and setup screens need the network.
-const APP_PAGES = new Set([APP, `${APP}/overview`, `${APP}/expenses`, `${APP}/trip`, `${APP}/vouchers`]);
+const APP_PAGES = new Set([APP, `${APP}/overview`, `${APP}/expenses`, `${APP}/trip`, `${APP}/vouchers`, `${APP}/deposits`]);
 // Screens that only show to someone signed out.
 const SIGNED_OUT_PAGES = new Set([`${APP}/login`, `${APP}/signup`]);
 const STATIC_FILES = new Set([
