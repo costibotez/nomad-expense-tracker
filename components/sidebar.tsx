@@ -23,9 +23,9 @@ const STEP = 48 + 4;
  * the pill takes over, so the phone layout is unchanged.
  */
 export function Sidebar() {
-  // Vouchers open from the Trip screen, so Trip stays marked there.
+  // Vouchers and deposits open from the Trip screen, so Trip stays marked there.
   const current = usePathname();
-  const pathname = current.startsWith(routes.vouchers) ? routes.trip : current;
+  const pathname = [routes.vouchers, routes.deposits].some((r) => current.startsWith(r)) ? routes.trip : current;
   const active = ITEMS.findIndex(({ href }) => pathname.startsWith(href));
   const adding = pathname === routes.app;
   return (

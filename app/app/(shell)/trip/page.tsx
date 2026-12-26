@@ -1,5 +1,5 @@
 import { routes } from "@/lib/routes";
-import { ChevronRight, Download, GripVertical, Link2, LogOut, Plus, Ticket } from "lucide-react";
+import { ChevronRight, Download, GripVertical, HandCoins, Link2, LogOut, Plus, Ticket } from "lucide-react";
 import Link from "next/link";
 import { createShareLink, logout, reorderLegs } from "@/app/actions";
 import { FamilyMark } from "@/components/family-mark";
@@ -10,22 +10,26 @@ import { SortableList } from "@/components/sortable-list";
 import { columns, Hero, TripCard } from "@/components/ui";
 import { daysBetween, formatMoney, formatShortDate } from "@/lib/format";
 import { COUNTRY_OPTIONS, CURRENCY_OPTIONS, currencyName } from "@/lib/places";
-import { getHome, getLegs, getLegTotals, getShareLinks, getVoucherBalances, serverToday } from "@/lib/queries";
+import { getDeposits, getHome, getLegs, getLegTotals, getShareLinks, getVoucherBalances, serverToday } from "@/lib/queries";
 import { requireUser } from "@/lib/session";
 
 export default async function TripPage() {
   const userId = await requireUser();
-  const [legs, totals, links, vouchers, home] = await Promise.all([
+  const [legs, totals, links, vouchers, deposits, home] = await Promise.all([
     getLegs(userId),
     getLegTotals(userId),
     getShareLinks(userId),
     getVoucherBalances(userId),
+    getDeposits(userId),
     getHome(userId),
   ]);
   const spent = new Map(totals.map((t) => [t.legId, Number(t.total)]));
   const today = await serverToday();
   const openVouchers = vouchers.filter((v) => v.left > 0 && (!v.expiresOn || v.expiresOn >= today));
   const voucherLeftHome = openVouchers.reduce((sum, v) => sum + v.left / v.rate, 0);
+  const heldDeposits = deposits.filter((d) => !d.depositReturnedOn);
+  const heldHome = heldDeposits.reduce((sum, d) => sum + Number(d.amountHome), 0);
+  const dueDeposits = heldDeposits.filter((d) => d.depositDueOn && d.depositDueOn <= today).length;
 
   // The card shows the leg you are in, or the next one before the trip starts.
   const current = legs.find((l) => l.startDate <= today && today <= l.endDate);
@@ -164,6 +168,26 @@ export default async function TripPage() {
                 ? `${openVouchers.length} open · ${formatMoney(voucherLeftHome, home)} left to spend`
                 : "Refunds you got as credit instead of money"}
             </span>
+          </span>
+          <ChevronRight size={20} className="shrink-0 text-muted" aria-hidden />
+        </Link>
+
+        <Link href={routes.deposits} className="card flex items-center gap-3 p-5">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-full border border-dashed border-brand text-brand">
+            <HandCoins size={20} strokeWidth={1.75} aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">Deposits</span>
+            <span className="block text-sm text-muted">
+              {heldDeposits.length > 0
+                ? `${heldDeposits.length} held · ${formatMoney(heldHome, home)} to get back`
+                : "Money you get back when you check out"}
+            </span>
+            {dueDeposits > 0 && (
+              <span className="block text-sm font-semibold text-danger">
+                {dueDeposits} due back now
+              </span>
+            )}
           </span>
           <ChevronRight size={20} className="shrink-0 text-muted" aria-hidden />
         </Link>

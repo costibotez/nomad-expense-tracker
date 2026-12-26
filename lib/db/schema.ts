@@ -95,7 +95,8 @@ export const expenses = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
-    // "expense" for money spent, "refund" for the credit row of a voucher.
+    // "expense" for money spent, "refund" for the credit row of a voucher, "deposit" for money
+    // that is expected back. The amount of a deposit is the part that is not back yet, or was kept.
     kind: text("kind").notNull().default("expense"),
     // On a refund, its voucher. On an expense, the voucher that paid for part or all of it.
     voucherId: integer("voucher_id").references(() => vouchers.id, {
@@ -103,6 +104,10 @@ export const expenses = pgTable(
     }),
     // How much of the voucher this expense used, in the voucher currency.
     voucherAmount: numeric("voucher_amount", { precision: 16, scale: 2 }),
+    // Only on a deposit: what was paid, when it should come back and when it did.
+    depositAmount: numeric("deposit_amount", { precision: 16, scale: 2 }),
+    depositDueOn: date("deposit_due_on"),
+    depositReturnedOn: date("deposit_returned_on"),
     // Set by the phone for an expense logged offline, so a sync that is sent twice adds it once.
     clientId: text("client_id"),
   },

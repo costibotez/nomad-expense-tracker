@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ExpenseForm } from "@/components/expense-form";
 import { ExpenseRow } from "@/components/expense-row";
 import { PendingExpenses } from "@/components/pending-expenses";
@@ -7,6 +8,7 @@ import { deleteExpense } from "@/app/actions";
 import { categoryOf } from "@/lib/constants";
 import { formatAmount, formatMoney, formatShortDate } from "@/lib/format";
 import { getExpenseWithLeg, getHome, getLegs, getRecentExpenses, getUsableVouchers, serverToday } from "@/lib/queries";
+import { routes } from "@/lib/routes";
 import { requireUser } from "@/lib/session";
 
 export default async function AddPage({ searchParams }: PageProps<"/app">) {
@@ -56,6 +58,14 @@ export default async function AddPage({ searchParams }: PageProps<"/app">) {
                   Undo
                 </button>
               </form>
+            )}
+            {!repeated && (saved.category === "accommodation" || saved.category === "transport") && (
+              <Link
+                href={`${routes.deposits}/new?expense=${saved.id}`}
+                className="flex min-h-11 shrink-0 items-center px-1 font-semibold underline underline-offset-4"
+              >
+                Add its deposit
+              </Link>
             )}
           </div>
         )}

@@ -30,6 +30,8 @@ export async function GET() {
       voucherAmount: expenses.voucherAmount,
       voucherIssuer: vouchers.issuer,
       voucherCurrency: vouchers.currency,
+      depositAmount: expenses.depositAmount,
+      depositReturnedOn: expenses.depositReturnedOn,
     })
     .from(expenses)
     .leftJoin(legs, eq(expenses.legId, legs.id))
@@ -50,6 +52,8 @@ export async function GET() {
     "Type",
     "Voucher",
     "Taken from voucher",
+    "Deposit paid",
+    "Deposit returned on",
   ];
   const lines = [header.join(",")].concat(
     rows.map((r) =>
@@ -63,9 +67,11 @@ export async function GET() {
         r.currency,
         Number(r.rate),
         r.amountHome,
-        r.kind === "refund" ? "Voucher refund" : "Expense",
+        r.kind === "refund" ? "Voucher refund" : r.kind === "deposit" ? "Deposit" : "Expense",
         cell(r.voucherIssuer ?? ""),
         r.kind === "expense" && r.voucherAmount ? `${r.voucherAmount} ${r.voucherCurrency}` : "",
+        r.depositAmount ?? "",
+        r.depositReturnedOn ?? "",
       ].join(","),
     ),
   );

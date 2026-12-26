@@ -58,6 +58,9 @@ export const expenseRow = {
   voucherAmount: expenses.voucherAmount,
   voucherIssuer: vouchers.issuer,
   voucherCurrency: vouchers.currency,
+  depositAmount: expenses.depositAmount,
+  depositDueOn: expenses.depositDueOn,
+  depositReturnedOn: expenses.depositReturnedOn,
 };
 
 /** The user's expenses joined to their leg. Pass extra conditions to narrow it. */
@@ -107,7 +110,7 @@ export async function getExpense(userId: number, id: number) {
 }
 
 const total = sql<string>`coalesce(sum(${expenses.amountHome}), 0)`;
-// A voucher refund lowers the totals but is not an expense of its own.
+// Voucher refunds and deposits change the totals but are not expenses of their own.
 const count = sql<number>`(count(*) filter (where ${expenses.kind} = 'expense'))::int`;
 const month = sql<string>`to_char(${expenses.date}, 'YYYY-MM')`;
 
@@ -170,6 +173,18 @@ export async function getUsableVouchers(userId: number, today: string, keepId: n
   "use cache";
   forUser(userId);
   return usableVouchers(userId, today, keepId, expenseId);
+}
+
+/** Every deposit: the ones still held first, by the day they should come back, then the settled ones. */
+export async function getDeposits(userId: number) {
+  "use cache";
+  forUser(userId);
+  return expensesWithLeg(userId, eq(expenses.kind, "deposit")).orderBy(
+    sql`${expenses.depositReturnedOn} desc nulls first`,
+    sql`${expenses.depositDueOn} asc nulls last`,
+    asc(expenses.date),
+    asc(expenses.id),
+  );
 }
 
 /** One voucher with its refund row and the bookings paid with it, for its page. */

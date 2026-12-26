@@ -13,7 +13,7 @@ const CONTACT = "mailto:contact@nomad-developer.co.uk?subject=Broken%20link%20on
 const NEXT_STEPS = [
   { icon: Tag, title: "Pricing", body: "Pay once, no subscription. Every update included.", href: "/#pricing" },
   { icon: Coins, title: "Features", body: "Every currency, one trip total, from your phone.", href: "/#features" },
-  { icon: Sparkles, title: "What’s new", body: "Offline logging, vouchers and your own home currency.", href: "/#on-the-road" },
+  { icon: Sparkles, title: "What’s new", body: "Offline logging, vouchers, deposits and your own home currency.", href: "/#on-the-road" },
   { icon: LockKeyhole, title: "Security and privacy", body: "How your trip stays yours alone.", href: "/security" },
 ];
 

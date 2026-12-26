@@ -34,9 +34,10 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/app/exp
     day.total += Number(row.amountHome);
   }
   const total = rows.reduce((sum, r) => sum + Number(r.amountHome), 0);
-  // Voucher refunds lower the total but are not expenses of their own.
+  // Voucher refunds and deposits change the total but are not expenses of their own.
   const expenseCount = rows.filter((r) => r.kind === "expense").length;
-  const refundCount = rows.length - expenseCount;
+  const refundCount = rows.filter((r) => r.kind === "refund").length;
+  const depositCount = rows.length - expenseCount - refundCount;
   const filtered = CATEGORY_IDS.includes(category) || country !== "";
 
   return (
@@ -62,6 +63,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/app/exp
           <p className="tabular text-sm text-hero-muted">
             {expenseCount} {expenseCount === 1 ? "expense" : "expenses"}
             {refundCount > 0 && ` · ${refundCount} voucher ${refundCount === 1 ? "refund" : "refunds"}`}
+            {depositCount > 0 && ` · ${depositCount} ${depositCount === 1 ? "deposit" : "deposits"}`}
           </p>
         </Hero>
 

@@ -250,7 +250,7 @@ export async function DashboardView({
       </div>
 
       <div className={columns.main}>
-        {scopeCount === 0 ? (
+        {scopeCount === 0 && scopeTotal <= 0 ? (
           <p className="card px-5 py-8 text-center text-muted">
             {readOnly ? "No expenses have been recorded here yet." : "No expenses here yet. Tap Add to log one."}
           </p>

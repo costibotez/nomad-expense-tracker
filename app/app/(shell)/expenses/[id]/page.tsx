@@ -19,6 +19,7 @@ export default async function EditExpensePage({ params }: PageProps<"/app/expens
   if (expense.kind === "refund") {
     redirect(expense.voucherId ? `${routes.vouchers}/${expense.voucherId}` : routes.vouchers);
   }
+  if (expense.kind === "deposit") redirect(`${routes.deposits}/${expense.id}`);
   const today = await serverToday();
   const [vouchers, home] = await Promise.all([
     getUsableVouchers(userId, today, expense.voucherId, expense.id),
