@@ -115,7 +115,7 @@ export default async function HomePage() {
             </article>
           </div>
         </section>
-        <section className="privacy-section section-wrap"><div className="privacy-icon"><LockKeyhole size={25} /></div><div><p className="eyebrow">YOURS TO KEEP</p><h2>Your trip is personal.<br /><span>Your data should be too.</span></h2><p>Your account is yours alone, behind your own password. No analytics, no advertising trackers and nothing sold on. Share a read-only overview only when you choose to.</p></div><Link href="/security" className="privacy-arrow" aria-label="How we keep your data safe"><ArrowUpRight size={26} /></Link></section>
+        <section className="privacy-section section-wrap"><div className="privacy-icon"><LockKeyhole size={25} /></div><div><p className="eyebrow">YOURS TO KEEP</p><h2>Your trip is personal.<br /><span>Your data should be too.</span></h2><p>Your account is yours alone, behind your own password. No analytics inside the app, no advertising trackers and nothing sold on. Share a read-only overview only when you choose to.</p></div><Link href="/security" className="privacy-arrow" aria-label="How we keep your data safe"><ArrowUpRight size={26} /></Link></section>
         {selling && (
           <section id="pricing" className="pricing-section section-wrap">
             <div><p className="eyebrow">ONE PRICE · PAY ONCE</p><h2>No subscription.<br /><span>No renewal. Ever.</span></h2><p>Many travel apps charge every month or every year. This one is paid once and stays yours, with every update included.</p></div>
