@@ -1,6 +1,9 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
+import { VercelAnalytics } from "@/components/vercel-analytics";
+import { ACCOUNTS } from "@/lib/auth";
 import { FULL_NAME } from "@/lib/brand";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
@@ -26,7 +29,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}>
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        {children}
+        {/* Hosted service only: self-hosted copies promise no analytics. */}
+        {ACCOUNTS && <Suspense><VercelAnalytics /></Suspense>}
+      </body>
     </html>
   );
 }

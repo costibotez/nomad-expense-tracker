@@ -140,7 +140,7 @@ Nine months on the road through nine countries means nine currencies. Every one 
 ### 🔒 Private by design
 - **One password** protects every page and every data route. The only exception is a share link you created yourself
 - Your data lives in your own Postgres database and nowhere else
-- No analytics, no trackers and no third party accounts. The only outside requests are the exchange rate lookups, which carry a currency and a date and nothing about you
+- No analytics inside the app or in self-hosted copies, no trackers and no third party accounts. The only outside requests are the exchange rate lookups, which carry a currency and a date and nothing about you
 - Search engines can index the public landing page; the tracker and share views request no indexing
 - The NomadWealth links in the app are plain links. Nothing is sent to NomadWealth unless you tap one
 
